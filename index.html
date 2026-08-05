@@ -19,6 +19,7 @@
   --signal:#C2005E; --signal-soft:#F2D3E1;
   --c-green:#A9C68C; --c-fairway:#C6D8AB; --c-rough:#AFC098;
   --c-bunker:#E3D3A2; --c-water:#9DBFD6; --c-tee:#BFCDB4; --c-ob:#CDB4B4;
+  --c-wood:#839B79; --c-path:#A69F8B; --c-building:#8C9188;
   --mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,monospace;
   --sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
   --pad:env(safe-area-inset-bottom,0px);
@@ -84,6 +85,7 @@ button.ghost{
   font-family:var(--mono);font-size:11px;letter-spacing:.1em;text-transform:uppercase;cursor:pointer;
 }
 button.ghost.on{background:var(--ink);color:var(--card);border-color:var(--ink)}
+button.ghost:disabled{opacity:.42;cursor:not-allowed}
 .row{display:flex;gap:8px;flex-wrap:wrap}
 input,select{
   font-family:var(--mono);font-size:15px;padding:9px 10px;background:var(--card);
@@ -118,8 +120,17 @@ label.f .eyebrow{display:block;margin-bottom:4px}
 
 #plot{width:100%;display:block;background:var(--card);border:1px solid var(--line);
   touch-action:manipulation}
-.plotbar{display:flex;justify-content:space-between;align-items:center;gap:8px;
+.plotbar{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;
   margin:8px 0 12px}
+.horizon{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.horizon button{padding-left:6px;padding-right:6px}
+.horizon button.on{background:var(--ink);color:var(--card);border-color:var(--ink)}
+.mapkey{display:flex;flex-wrap:wrap;gap:10px;margin:-4px 0 12px;color:var(--ink3)}
+.mapkey span{font-family:var(--mono);font-size:9px;display:flex;align-items:center;gap:4px}
+.mapkey em{font-style:normal}
+.mapkey i{display:block;width:13px;height:3px;background:var(--ink3)}
+.mapkey .carry i{border-top:1px dashed var(--ink3);height:0;background:none}
+.mapkey .line i{background:var(--signal)}
 
 .opt{border:1px solid var(--line);background:var(--card);padding:12px;margin-bottom:8px;
   cursor:pointer;display:block;width:100%;text-align:left;font:inherit;color:inherit}
@@ -193,8 +204,12 @@ td.del button{background:none;border:0;color:var(--ink3);font-size:16px;cursor:p
           <button class="ghost" id="tapPin">Pin</button>
           <button class="ghost" id="tapOB">Mark OB</button>
         </div>
-        <button class="ghost" id="useGps">Use GPS</button>
+        <div class="row">
+          <button class="ghost on" id="mapDetail">Map detail</button>
+          <button class="ghost" id="useGps">Use GPS</button>
+        </div>
       </div>
+      <div class="mapkey"><span class="carry"><i></i><em id="ringKey">50-yard rings</em></span><span class="line"><i></i>selected line</span></div>
 
       <div class="obbar" id="obBar">
         <button class="ghost on" id="obLine">Line</button>
@@ -206,20 +221,25 @@ td.del button{background:none;border:0;color:var(--ink3);font-size:16px;cursor:p
       </div>
       <p class="msg" id="obMsg"></p>
 
-      <div class="plotbar">
-        <button class="ghost" id="deep">Two shots ahead</button>
-        <button class="ghost" id="chase">Chasing a number</button>
-      </div>
-      <div class="card" id="chaseBox" style="display:none">
-        <span class="eyebrow">Chasing a number</span>
-        <div class="row">
-          <label class="f" style="flex:1;min-width:120px"><span class="eyebrow">Strokes left to spend</span>
-            <input id="tgtLeft" type="number" inputmode="numeric" value="5"></label>
-          <label class="f" style="flex:1;min-width:120px"><span class="eyebrow">Holes after this one</span>
-            <input id="tgtHoles" type="number" inputmode="numeric" value="0"></label>
+      <div class="card">
+        <span class="eyebrow">Planning horizon</span>
+        <div class="horizon" id="horizon" role="group" aria-label="Planning horizon">
+          <button class="ghost on" data-horizon="shot">This shot</button>
+          <button class="ghost" data-horizon="two">Two shots</button>
+          <button class="ghost" data-horizon="hole">Entire hole</button>
         </div>
-        <p class="thin" style="margin:0">Ranks by the chance of getting in on those strokes instead of by
-          the average. Behind the number it takes on risk; ahead of it, it protects.</p>
+        <p class="thin" id="horizonNote">Fastest. Ranks this shot using the expected value of the position it leaves.</p>
+      </div>
+      <button class="ghost" id="makeCut" style="width:100%;margin-bottom:12px">Make the cut</button>
+      <div class="card" id="cutBox" style="display:none">
+        <span class="eyebrow">Make the cut</span>
+        <div class="row">
+          <label class="f" style="flex:1;min-width:120px"><span class="eyebrow">Target round score</span>
+            <input id="cutTarget" type="number" inputmode="numeric" value="72"></label>
+          <label class="f" style="flex:1;min-width:120px"><span class="eyebrow">Strokes taken so far</span>
+            <input id="cutTaken" type="number" inputmode="numeric" value="0"></label>
+        </div>
+        <p class="thin" id="cutNote" style="margin:0">Uses the selected hole and every mapped hole after it to rank shots by the chance of finishing on your target or lower.</p>
       </div>
 
       <button class="act" id="plan">Plan the shot</button>
@@ -278,17 +298,17 @@ td.del button{background:none;border:0;color:var(--ink3);font-size:16px;cursor:p
       <label class="f"><span class="eyebrow">By name</span>
         <input id="nameQ" type="search" enterkeyhint="search" autocapitalize="words"
                autocorrect="off" placeholder="Stoneham Golf Club"></label>
+      <button class="act" id="findWorld" style="margin-bottom:8px">Search courses</button>
       <div class="row" style="margin-bottom:12px">
         <button class="ghost" id="findName">Search nearby</button>
-        <button class="ghost" id="findWorld">Search worldwide</button>
+        <button class="ghost" id="findNear">Search near me</button>
       </div>
-      <button class="act" id="findNear">Search near me</button>
       <p class="msg" id="findMsg"></p>
       <div id="found"></div>
     </div>
     <div class="card">
       <span class="eyebrow">Data</span>
-      <p class="thin" style="margin-top:0">Course shapes come from OpenStreetMap, © OpenStreetMap contributors, ODbL. Detail varies by course: some have every bunker traced, some are just an outline. If yours is thin, trace it at fairwaymapper.com and it'll appear here within minutes.</p>
+      <p class="thin" style="margin-top:0">Course shapes and map context come from OpenStreetMap, © OpenStreetMap contributors, ODbL. Detail varies by course: some include every bunker, tree and path, while others are just an outline. If yours is thin, trace it at fairwaymapper.com and it'll appear here within minutes.</p>
       <p class="thin" id="storeNote"></p>
     </div>
   </section>
@@ -489,29 +509,46 @@ function localSubset(course, origin, target, reachM) {
   return { byLie, boundary: course.boundary, offCourseIsOB: course.offCourseIsOB };
 }
 
-/* Value of the position you leave yourself, found by optimising the NEXT shot from
-   there rather than reading a flat baseline. Cached on a 15m grid, because thousands
-   of simulated landing points collapse into a few hundred distinct cells. */
-function makeLookahead(course, target, bag, hcp) {
-  const cache = new Map(), CELL = 15;
-  return (x, y, lie, distY) => {
-    const key = ((x / CELL) | 0) + ',' + ((y / CELL) | 0) + ',' + lie;
+/* Dynamic lookahead. Each layer optimises the next decision from the simulated
+   landing point. Whole-hole mode adds enough layers to reach the green, while a
+   coarser grid and smaller inner sample keep it practical on a phone. */
+function makeLookahead(course, target, bag, hcp, levels, goal) {
+  const cell = levels > 1 ? 24 : 15;
+  const caches = Array.from({ length:levels + 1 }, () => new Map());
+  const angles = levels > 1 ? [-18, -9, 0, 9, 18] : [-18, -12, -6, 0, 6, 12, 18];
+
+  function value(x, y, lie, distY, level, used) {
+    if (level <= 0 || lie === 'green' || distY <= 30) return esFrom(lie, distY, hcp);
+    const key = Math.round(x / cell) + ',' + Math.round(y / cell) + ',' + lie;
+    const cache = caches[level];
     const hit = cache.get(key);
     if (hit !== undefined) return hit;
+
+    const fallback = esFrom(lie, distY, hcp);
+    cache.set(key, fallback); // breaks the rare loop caused by a recovery shot
     const origin = { x, y };
     const base = Math.atan2(target.x - x, target.y - y);
-    const near = bag.slice().sort((a, b) =>
+    const plausible = bag.filter(c => c.carry + c.roll <= distY * 1.3 + 25);
+    const pool = plausible.length ? plausible : bag;
+    const near = pool.slice().sort((a, b) =>
       Math.abs(a.carry + a.roll - distY) - Math.abs(b.carry + b.roll - distY)).slice(0, 4);
-    let best = Infinity;
-    for (const club of near)
-      for (let a = -18; a <= 18; a += 6) {
-        const r = simulate(course, origin, lie, base + rad(a), club, target,
-          { samples: 60, handicap: hcp });
-        if (r.expected < best) best = r.expected;
-      }
-    cache.set(key, best);
-    return best;
-  };
+    const next = level > 1
+      ? (nx, ny, nextLie, nextDist) => value(nx, ny, nextLie, nextDist, level - 1, used + 1)
+      : null;
+    const localGoal = goal ? Object.assign({}, goal, { left:goal.left - used }) : null;
+    let best = null;
+    for (const club of near) for (const angle of angles) {
+      const result = simulate(course, origin, lie, base + rad(angle), club, target, {
+        samples:level > 1 ? (goal ? 32 : 24) : 60, handicap:hcp, look:next, target:localGoal
+      });
+      if (!best || (localGoal ? result.pTarget > best.pTarget : result.expected < best.expected)) best = result;
+    }
+    const answer = best ? best.expected : fallback;
+    cache.set(key, answer);
+    return answer;
+  }
+
+  return (x, y, lie, distY) => value(x, y, lie, distY, levels, 1);
 }
 
 function recommend(course, origin, target, bag, opt) {
@@ -530,8 +567,11 @@ function recommend(course, origin, target, bag, opt) {
   }
   rough.sort(rank);
 
-  const look = o.depth >= 2 ? makeLookahead(course, target, bag, o.handicap) : null;
-  const fineN = o.depth >= 2 ? Math.min(o.fine, 1200) : o.fine;
+  const look = o.depth >= 2
+    ? makeLookahead(course, target, bag, o.handicap, o.depth - 1, o.target)
+    : null;
+  const fineN = o.depth > 2 ? Math.min(o.fine, 700)
+              : o.depth === 2 ? Math.min(o.fine, 1200) : o.fine;
   const shortN = o.target ? o.keep * 6 : o.keep * 4;
   const refined = rough.slice(0, shortN).map(c =>
     simulate(course, origin, originLie, c.aim, bag.find(b => b.name === c.clubName), target,
@@ -618,7 +658,13 @@ async function fetchCourse(type, id, onTry) {
   const pad = 0.0006;
   const box = `${b[0] - pad},${b[1] - pad},${b[2] + pad},${b[3] + pad}`;
   const r2 = await overpass(
-    `[out:json][timeout:90];(nwr(${box})["golf"];nwr(${box})["natural"="water"];);out geom;`,
+    `[out:json][timeout:90];(` +
+      `nwr(${box})["golf"];` +
+      `nwr(${box})["natural"~"^(water|wood|scrub|tree|tree_row)$"];` +
+      `nwr(${box})["landuse"="forest"];` +
+      `way(${box})["highway"~"^(path|footway|service)$"];` +
+      `nwr(${box})["building"];` +
+    `);out geom;`,
     { timeout: 60000, onTry });
   return { elements: r1.elements.concat(r2.elements || []) };
 }
@@ -659,6 +705,7 @@ function buildCourse(raw, meta) {
 
   const byLie = { green:[], fairway:[], tee:[], bunker:[], water:[], rough:[], ob:[] };
   const holes = []; let boundary = null;
+  const detail = { wood:[], building:[], paths:[], trees:[] };
 
   for (const el of raw.elements) {
     const t = el.tags || {};
@@ -671,6 +718,20 @@ function buildCourse(raw, meta) {
         line: el.geometry.map(p => rnd(P.xy(p.lat, p.lon)))
       });
       continue;
+    }
+    if (t.natural === 'tree' && el.type === 'node') {
+      detail.trees.push(rnd(P.xy(el.lat, el.lon))); continue;
+    }
+    if ((t.highway || t.natural === 'tree_row') && el.geometry && el.geometry.length >= 2) {
+      detail.paths.push({ kind:t.natural === 'tree_row' ? 'tree_row' : 'path',
+        line:el.geometry.map(p => rnd(P.xy(p.lat, p.lon))) });
+      continue;
+    }
+    if ((t.natural === 'wood' || t.natural === 'scrub' || t.landuse === 'forest') && rr) {
+      const f = mk(rr); if (f) detail.wood.push(f); continue;
+    }
+    if (t.building && rr) {
+      const f = mk(rr); if (f) detail.building.push(f); continue;
     }
     let lie = t.golf ? LIE_OF[t.golf] : null;
     if (!lie && t.natural === 'water') lie = 'water';
@@ -687,13 +748,17 @@ function buildCourse(raw, meta) {
   });
 
   return { name: meta.name, id: meta.id, type: meta.type,
-           lat0: P.lat0, lng0: P.lng0, byLie, holes, greens, boundary,
+           lat0: P.lat0, lng0: P.lng0, byLie, detail, holes, greens, boundary,
            offCourseIsOB: false, saved: Date.now() };
 }
 /* rehydrate: bboxes aren't stored, recompute on load */
 function rehydrate(c) {
   if (!c.byLie.ob) c.byLie.ob = [];
   for (const k in c.byLie) for (const f of c.byLie[k]) f.bbox = ringBBox(f.outers.flat());
+  if (!c.detail) c.detail = { wood:[], building:[], paths:[], trees:[] };
+  for (const k of ['wood', 'building', 'paths', 'trees']) if (!c.detail[k]) c.detail[k] = [];
+  for (const k of ['wood', 'building'])
+    for (const f of (c.detail[k] || [])) f.bbox = ringBBox(f.outers.flat());
   if (c.boundary) c.boundary.bbox = ringBBox(c.boundary.outers.flat());
   return c;
 }
@@ -719,7 +784,8 @@ const DEFAULT_BAG = [
 const S = {
   course: null, hole: 0, ball: null, pin: null, target: null,
   gps: null, tapMode: 'ball', result: null, pick: 0, watch: null,
-  obMode: 'line', obPts: [], obSide: 1, deep: false, chase: false
+  obMode: 'line', obPts: [], obSide: 1, horizon: 'shot', makeCut: false,
+  mapDetail: true
 };
 let bag = j.get('bag', DEFAULT_BAG);
 let hcp = +(store.get('hcp') || 12);
@@ -764,7 +830,8 @@ $('#storeNote').textContent = store.ok
 function cachedList() {
   return store.keys().filter(k => k.startsWith('course:'))
     .map(k => { try { const c = JSON.parse(store.get(k)); return { key:k, name:c.name, holes:c.holes.length,
-      shapes: Object.values(c.byLie).reduce((a, b) => a + b.length, 0) }; } catch (e) { return null; } })
+      shapes: Object.values(c.byLie).reduce((a, b) => a + b.length, 0),
+      detail: c.detail ? Object.values(c.detail).reduce((a, b) => a + b.length, 0) : 0 }; } catch (e) { return null; } })
     .filter(Boolean);
 }
 function renderCached() {
@@ -774,7 +841,7 @@ function renderCached() {
   for (const c of list) {
     const d = document.createElement('div'); d.className = 'crs';
     d.innerHTML = `<div><div class="t">${esc(c.name)}</div>
-      <div class="s">${c.holes} holes \u00b7 ${c.shapes} shapes</div></div>`;
+      <div class="s">${c.holes} holes \u00b7 ${c.shapes} playing shapes${c.detail ? ' \u00b7 ' + c.detail + ' map details' : ''}</div></div>`;
     const row = document.createElement('div'); row.className = 'row';
     const open = document.createElement('button'); open.className = 'ghost'; open.textContent = 'Open';
     open.onclick = () => loadCourse(c.key);
@@ -852,13 +919,13 @@ $('#findName').onclick = async () => {
   const btn = $('#findName'); busy(btn, true, 'Search nearby');
   const pos = await getPos(true);
   if (!pos) { busy(btn, false, 'Search nearby');
-    fmsg('No position yet, so there is nowhere to search around. Use Search worldwide.', true); return; }
+    fmsg('No position yet, so there is nowhere to search around. Use Search courses instead.', true); return; }
   try {
     const r = await overpass(qName(q, pos.lat, pos.lng, 100000),
       { onTry: (nm, i, t) => fmsg(`Looking for "${q}" within 100 km via ${nm} (${i} of ${t})\u2026`) });
     const found = showResults(r.elements, pos);
     fmsg(found ? found + ' matched within 100 km.'
-               : `Nothing matching "${q}" within 100 km. Try Search worldwide, or fewer words.`);
+               : `Nothing matching "${q}" within 100 km. Try Search courses, or fewer words.`);
   } catch (e) { fmsg(e.message + '. Tap again to retry.', true); }
   busy(btn, false, 'Search nearby');
 };
@@ -867,7 +934,7 @@ $('#findName').onclick = async () => {
 $('#findWorld').onclick = async () => {
   const q = $('#nameQ').value.trim();
   if (q.length < 3) { fmsg('Type at least three letters of the course name.', true); return; }
-  const btn = $('#findWorld'); busy(btn, true, 'Search worldwide');
+  const btn = $('#findWorld'); busy(btn, true, 'Search courses');
   fmsg(`Looking up "${q}" worldwide\u2026`);
   try {
     const ac = new AbortController();
@@ -880,7 +947,7 @@ $('#findWorld').onclick = async () => {
 
     // Nominatim entries that are already the golf course polygon can be used directly
     const direct = hits
-      .filter(x => x.class === 'leisure' && x.type === 'golf_course'
+      .filter(x => (x.category === 'leisure' || x.class === 'leisure') && x.type === 'golf_course'
                    && (x.osm_type === 'way' || x.osm_type === 'relation'))
       .map(x => ({ type: x.osm_type, id: x.osm_id,
                    tags: { name: (x.name || x.display_name.split(',')[0]),
@@ -905,10 +972,10 @@ $('#findWorld').onclick = async () => {
     fmsg(e.name === 'AbortError' ? 'Worldwide search timed out. Tap again to retry.'
                                  : e.message + '. Tap again to retry.', true);
   }
-  busy(btn, false, 'Search worldwide');
+  busy(btn, false, 'Search courses');
 };
 
-$('#nameQ').addEventListener('keydown', e => { if (e.key === 'Enter') $('#findName').click(); });
+$('#nameQ').addEventListener('keydown', e => { if (e.key === 'Enter') $('#findWorld').click(); });
 
 function haversine(a1, o1, a2, o2) {
   const R = 6371008.8, dA = rad(a2 - a1), dO = rad(o2 - o1);
@@ -925,11 +992,12 @@ async function download(el, btn, msg) {
     const c = buildCourse(raw, { name: el.tags.name, id: el.id, type: el.type });
     const key = 'course:' + el.type + el.id;
     const shapes = Object.values(c.byLie).reduce((a, b) => a + b.length, 0);
+    const mapDetails = Object.values(c.detail).reduce((a, b) => a + b.length, 0);
     const saved = j.set(key, c);
     btn.textContent = saved ? 'Saved' : 'Loaded';
     msg.className = 'msg';
     msg.textContent = (saved ? 'Saved ' : 'Loaded ') + c.name + ': ' +
-      c.holes.length + ' holes, ' + shapes + ' shapes.' +
+      c.holes.length + ' holes, ' + shapes + ' playing shapes and ' + mapDetails + ' map details.' +
       (shapes < 20 ? ' That is thin \u2014 expect rough answers until more of it is traced.' : '') +
       (saved ? '' : ' Storage is full, so it will not survive a restart. Delete a course you no longer need.');
     renderCached(); loadCourse(key);
@@ -1000,7 +1068,7 @@ function selectHole(i) {
     S.ball = { x:g.c[0], y:g.c[1] - 300 };
   }
   $('#options').innerHTML = ''; $('#planMsg').textContent = '';
-  updateDistances(); drawPlot();
+  updateDistances(); updateCutNote(); drawPlot();
 }
 function gpsPoint() {
   if (!S.gps || !S.course) return null;
@@ -1104,6 +1172,7 @@ function updateDistances() {
   $('#dFront').textContent = Math.round(toUnit(front));
   $('#dBack').textContent = Math.round(toUnit(back));
   $('#dUnit').textContent = unitName() + ' to pin';
+  $('#ringKey').textContent = '50-' + (units === 'y' ? 'yard' : 'metre') + ' rings';
 }
 
 /* ---------- the plot ---------- */
@@ -1134,7 +1203,7 @@ function drawPlot() {
     return { x: S.ball.x + rx * cs - ry * sn, y: S.ball.y + rx * sn + ry * cs };
   } };
 
-  const drawF = (f, col) => {
+  const drawF = (f, col, stroke) => {
     g.fillStyle = col;
     g.beginPath();
     for (const ring of f.outers.concat(f.inners)) {
@@ -1142,9 +1211,69 @@ function drawPlot() {
       g.closePath();
     }
     g.fill('evenodd');
+    if (stroke) { g.strokeStyle = stroke; g.lineWidth = .8; g.stroke(); }
   };
+  if (S.course.boundary) drawF(S.course.boundary, css('--c-rough'), css('--ink3'));
+  if (S.mapDetail) {
+    for (const f of (S.course.detail.wood || [])) drawF(f, css('--c-wood'), 'rgba(23,28,20,.22)');
+  }
   for (const lie of ['rough', 'fairway', 'tee', 'green', 'bunker', 'water', 'ob'])
-    for (const f of (S.course.byLie[lie] || [])) drawF(f, css(FILL[lie]));
+    for (const f of (S.course.byLie[lie] || [])) drawF(f, css(FILL[lie]), 'rgba(23,28,20,.16)');
+  if (S.mapDetail) {
+    for (const path of (S.course.detail.paths || [])) {
+      g.strokeStyle = path.kind === 'tree_row' ? css('--c-wood') : css('--c-path');
+      g.lineWidth = path.kind === 'tree_row' ? 3.5 : 2.2;
+      g.setLineDash(path.kind === 'tree_row' ? [2, 4] : []);
+      g.beginPath();
+      path.line.forEach((pt, i) => { const q = T(pt); i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]); });
+      g.stroke(); g.setLineDash([]);
+    }
+    for (const f of (S.course.detail.building || [])) drawF(f, css('--c-building'), css('--ink2'));
+    g.fillStyle = css('--c-wood');
+    for (const tree of (S.course.detail.trees || [])) {
+      const q = T(tree);
+      if (q[0] < -5 || q[0] > w + 5 || q[1] < -5 || q[1] > h + 5) continue;
+      g.beginPath(); g.arc(q[0], q[1], 2.2, 0, 7); g.fill();
+    }
+  }
+
+  // mapped route for this hole
+  const hole = S.course.holes && S.course.holes[S.hole];
+  if (S.mapDetail && hole && hole.line) {
+    g.strokeStyle = 'rgba(23,28,20,.42)'; g.lineWidth = 1;
+    g.setLineDash([3, 4]); g.beginPath();
+    hole.line.forEach((pt, i) => { const q = T(pt); i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]); });
+    g.stroke(); g.setLineDash([]);
+  }
+
+  // 50-yard/metre carry rings make lay-up and hazard carries legible at a glance
+  const ringStep = units === 'y' ? y2m(50) : 50;
+  const ballScreen = T([S.ball.x, S.ball.y]);
+  g.strokeStyle = 'rgba(90,100,85,.32)'; g.fillStyle = css('--ink3');
+  g.lineWidth = .7; g.font = '9px ' + css('--mono'); g.setLineDash([3, 5]);
+  for (let distance = ringStep; distance < shotLen * 1.03; distance += ringStep) {
+    const radius = distance * scale;
+    g.beginPath(); g.arc(ballScreen[0], ballScreen[1], radius, Math.PI, Math.PI * 2); g.stroke();
+    const label = Math.round(toUnit(distance));
+    if (ballScreen[1] - radius > 9) g.fillText(String(label), ballScreen[0] + 5, ballScreen[1] - radius - 3);
+  }
+  g.setLineDash([]);
+
+  // hole label and true-north arrow retain orientation in the rotated shot view
+  if (S.mapDetail) {
+    const holeLabel = hole ? `HOLE ${hole.ref || S.hole + 1}${hole.par ? '  PAR ' + hole.par : ''}` : `HOLE ${S.hole + 1}`;
+    g.fillStyle = css('--ink2'); g.font = '10px ' + css('--mono'); g.fillText(holeLabel, 12, 18);
+    const north = T([S.ball.x, S.ball.y + 30]);
+    let nx = north[0] - ballScreen[0], ny = north[1] - ballScreen[1];
+    const nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl;
+    const ox = w - 24, oy = 28;
+    g.strokeStyle = css('--ink2'); g.fillStyle = css('--ink2'); g.lineWidth = 1.2;
+    g.beginPath(); g.moveTo(ox - nx * 9, oy - ny * 9); g.lineTo(ox + nx * 9, oy + ny * 9); g.stroke();
+    g.beginPath(); g.moveTo(ox + nx * 12, oy + ny * 12);
+    g.lineTo(ox + nx * 5 - ny * 3, oy + ny * 5 + nx * 3);
+    g.lineTo(ox + nx * 5 + ny * 3, oy + ny * 5 - nx * 3); g.closePath(); g.fill();
+    g.fillText('N', ox - 3, oy - 15);
+  }
   // hatch saved OB so it never reads as terrain
   g.strokeStyle = 'rgba(150,40,40,.55)'; g.lineWidth = 1;
   for (const f of (S.course.byLie.ob || [])) {
@@ -1231,13 +1360,76 @@ $('#plot').addEventListener('click', e => {
   S.result = null; $('#options').innerHTML = '';
   updateDistances(); drawPlot();
 });
+$('#mapDetail').onclick = () => {
+  S.mapDetail = !S.mapDetail;
+  $('#mapDetail').classList.toggle('on', S.mapDetail);
+  store.set('mapDetail', S.mapDetail ? '1' : '0');
+  drawPlot();
+};
 addEventListener('resize', () => { if (S.course) drawPlot(); });
 
 /* ---------- plan ---------- */
-$('#deep').onclick = () => { S.deep = !S.deep; $('#deep').classList.toggle('on', S.deep);
-  store.set('deep', S.deep ? '1' : ''); };
-$('#chase').onclick = () => { S.chase = !S.chase; $('#chase').classList.toggle('on', S.chase);
-  $('#chaseBox').style.display = S.chase ? '' : 'none'; };
+const HORIZON_NOTE = {
+  shot:'Fastest. Ranks this shot using the expected value of the position it leaves.',
+  two:'Optimises this shot and the next decision from every likely landing area.',
+  hole:'Runs dynamic lookahead through the approach to the green. Best for tee shots and par 5s.'
+};
+function setHorizon(next) {
+  S.horizon = next;
+  $$('#horizon button').forEach(button => button.classList.toggle('on', button.dataset.horizon === next));
+  $('#horizonNote').textContent = HORIZON_NOTE[next];
+  store.set('horizon', next);
+}
+function lockHorizonForCut() {
+  $$('#horizon button').forEach(button => button.disabled = S.makeCut && button.dataset.horizon !== 'hole');
+}
+$$('#horizon button').forEach(button => button.onclick = () => {
+  if (!S.makeCut || button.dataset.horizon === 'hole') setHorizon(button.dataset.horizon);
+});
+
+function holeLengthY(course, index) {
+  const hole = course.holes && course.holes[index];
+  if (!hole || !hole.line || hole.line.length < 2) return null;
+  let length = 0;
+  for (let i = 1; i < hole.line.length; i++)
+    length += Math.hypot(hole.line[i][0] - hole.line[i - 1][0], hole.line[i][1] - hole.line[i - 1][1]);
+  return m2y(length);
+}
+function roundTargetModel() {
+  const targetScore = Math.round(+$('#cutTarget').value || 0);
+  const taken = Math.max(0, Math.round(+$('#cutTaken').value || 0));
+  const holes = S.course && S.course.holes ? S.course.holes : [];
+  let muR = 0, variance = 0, count = 0;
+  for (let i = S.hole + 1; i < holes.length; i++) {
+    const hole = holes[i], length = holeLengthY(S.course, i);
+    const parMean = (hole.par || 4) + hcp / 18;
+    const geometryMean = length ? esFrom('tee', length, hcp) : parMean;
+    muR += length && hole.par ? geometryMean * .72 + parMean * .28 : geometryMean;
+    const sigma = .82 + .016 * hcp + (hole.par === 5 ? .10 : 0);
+    variance += sigma * sigma;
+    count++;
+  }
+  return { left:targetScore - taken, muR, sigR:Math.sqrt(variance), count, targetScore, taken };
+}
+function updateCutNote() {
+  if (!S.course) return;
+  const model = roundTargetModel();
+  const current = S.course.holes && S.course.holes[S.hole];
+  const holeName = current ? (current.ref || S.hole + 1) : S.hole + 1;
+  $('#cutNote').textContent = `${model.left} strokes remain for hole ${holeName} and ${model.count} mapped `
+    + `${model.count === 1 ? 'hole' : 'holes'} after it. The recommendation maximises the modelled chance of ${model.targetScore} or lower.`;
+}
+$('#makeCut').onclick = () => {
+  S.makeCut = !S.makeCut;
+  $('#makeCut').classList.toggle('on', S.makeCut);
+  $('#cutBox').style.display = S.makeCut ? '' : 'none';
+  store.set('makeCut', S.makeCut ? '1' : '');
+  if (S.makeCut) { setHorizon('hole'); updateCutNote(); }
+  lockHorizonForCut();
+};
+for (const id of ['cutTarget', 'cutTaken']) $('#' + id).oninput = () => {
+  store.set(id, $('#' + id).value); updateCutNote();
+};
 
 $('#plan').onclick = () => {
   if (!S.course || !S.ball || !S.pin) return;
@@ -1252,15 +1444,15 @@ $('#plan').onclick = () => {
       const use = usable.length ? usable : [bag.reduce((a, b) => a.carry < b.carry ? a : b)];
       const reach = y2m(Math.max.apply(null, use.map(c => c.carry + c.roll + 3 * c.carrySd)));
       const sub = localSubset(S.course, S.ball, S.pin, reach);
-      let tgt = null;
-      if (S.chase) {
-        const left = +$('#tgtLeft').value || 0;
-        const R = Math.max(0, Math.round(+$('#tgtHoles').value || 0));
-        const per = 4 + hcp / 18, sig = 0.95 + 0.02 * hcp;
-        tgt = { left, muR: R * per, sigR: Math.sqrt(R) * sig };
-      }
+      const tgt = S.makeCut ? roundTargetModel() : null;
+      const maxReach = Math.max.apply(null, use.map(c => c.carry + c.roll));
+      const depth = S.horizon === 'hole'
+        ? Math.min(7, Math.max(3, Math.ceil(dist / Math.max(40, maxReach)) + 2))
+        : S.horizon === 'two' ? 2 : 1;
       S.result = recommend(sub, S.ball, S.pin, use, {
-        handicap: hcp, keep: 5, depth: S.deep ? 2 : 1, target: tgt });
+        handicap: hcp, keep: 5, depth, target: tgt });
+      S.result.horizon = S.horizon;
+      S.result.roundModel = tgt;
       S.pick = 0;
       renderOptions();
       drawPlot();
@@ -1274,8 +1466,8 @@ const LIE_LABEL = { green:'green', fairway:'fairway', rough:'rough', bunker:'san
   water:'water', tee:'tee', recovery:'off course', ob:'out of bounds' };
 function renderOptions() {
   const box = $('#options'); box.innerHTML = '';
-  const chasing = S.result.options[0].pTarget != null;
-  const best = chasing ? S.result.options[0].pTarget : S.result.options[0].expected;
+  const targeting = S.result.options[0].pTarget != null;
+  const best = targeting ? S.result.options[0].pTarget : S.result.options[0].expected;
   const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
   S.result.options.forEach((o, i) => {
     const degRaw = (o.aim - S.result.baseBearing) * 180 / Math.PI;
@@ -1288,8 +1480,8 @@ function renderOptions() {
       `<i style="flex:${v};background:${css(FILL[k] || '--c-ob')}"></i>`).join('');
     const leg = parts.filter(([, v]) => v / o.n >= .03).map(([k, v]) =>
       `<span><i style="background:${css(FILL[k] || '--c-ob')}"></i>${LIE_LABEL[k] || k} ${Math.round(v / o.n * 100)}%</span>`).join('');
-    const head = chasing ? (o.pTarget * 100).toFixed(1) + '%' : o.expected.toFixed(2);
-    const sub = chasing
+    const head = targeting ? (o.pTarget * 100).toFixed(1) + '%' : o.expected.toFixed(2);
+    const sub = targeting
       ? 'avg ' + o.expected.toFixed(2)
       : (i === 0 ? 'best' : '+' + (o.expected - best).toFixed(2));
     b.innerHTML =
@@ -1302,18 +1494,19 @@ function renderOptions() {
     box.append(b);
   });
   const o = S.result.options[0];
-  const spread = chasing
+  const spread = targeting
     ? Math.abs(S.result.options[Math.min(1, S.result.options.length - 1)].pTarget - o.pTarget)
     : 0;
   $('#planMsg').className = 'msg';
   $('#planMsg').textContent =
     `From ${LIE_LABEL[S.result.originLie] || S.result.originLie}. `
-    + (chasing
-        ? `Chance of getting in on the strokes left. ${spread < 0.015
+    + (targeting
+        ? `Chance of finishing on ${S.result.roundModel.targetScore} or lower. ${spread < 0.015
             ? 'The top options are within noise of each other, so take the one you trust.'
             : 'A clear gap between the top two.'}`
         : `Expected strokes to hole out, \u00b1${(o.se * 2).toFixed(2)} at 95%.`)
-    + (S.deep ? ' Looking two shots ahead.' : '');
+    + (S.result.horizon === 'hole' ? ' Planning through the entire hole.'
+       : S.result.horizon === 'two' ? ' Looking two shots ahead.' : '');
 }
 
 /* ══════════════════════════════════════════════════════════════
@@ -1359,7 +1552,15 @@ $('#importBag').onclick = () => {
     r.onload = () => { try {
       const d = JSON.parse(r.result);
       if (Array.isArray(d.bag)) { bag = d.bag; j.set('bag', bag); }
-      if (d.handicap != null) { hcp = +d.handicap; store.set('hcp', hcp); /* ---------- putting ---------- */
+      if (d.handicap != null) { hcp = +d.handicap; store.set('hcp', hcp); $('#hcp').value = hcp; }
+      renderBag();
+    } catch (e) { alert('That file is not a bag export.'); } };
+    r.readAsText(f.files[0]);
+  };
+  f.click();
+};
+
+/* ---------- putting ---------- */
 const PUTT_D = [3, 6, 10, 20, 30, 40];
 let puttVals = j.get('putt', null);
 function applyPutt() {
@@ -1405,14 +1606,6 @@ function renderPutt() {
   });
 }
 $('#puttReset').onclick = () => { puttVals = null; store.del('putt'); renderPutt(); applyPutt(); };
-
-$('#hcp').value = hcp; }
-      renderBag();
-    } catch (e) { alert('That file is not a bag export.'); } };
-    r.readAsText(f.files[0]);
-  };
-  f.click();
-};
 $('#hcp').value = hcp;
 $('#hcp').oninput = e => { hcp = parseFloat(e.target.value) || 0; store.set('hcp', hcp); };
 $('#units').value = units;
@@ -1422,7 +1615,17 @@ $('#units').onchange = e => { units = e.target.value; store.set('units', units);
    8. BOOT
    ══════════════════════════════════════════════════════════════ */
 renderBag(); renderPutt(); applyPutt(); renderCached();
-S.deep = !!store.get('deep'); $('#deep').classList.toggle('on', S.deep);
+$('#cutTarget').value = store.get('cutTarget') || '72';
+$('#cutTaken').value = store.get('cutTaken') || '0';
+S.mapDetail = store.get('mapDetail') !== '0';
+$('#mapDetail').classList.toggle('on', S.mapDetail);
+const savedHorizon = store.get('horizon') || (store.get('deep') ? 'two' : 'shot');
+setHorizon(HORIZON_NOTE[savedHorizon] ? savedHorizon : 'shot');
+S.makeCut = !!store.get('makeCut');
+if (S.makeCut) {
+  $('#makeCut').classList.add('on'); $('#cutBox').style.display = ''; setHorizon('hole');
+}
+lockHorizonForCut();
 const last = store.get('last');
 if (last && store.get(last)) loadCourse(last);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

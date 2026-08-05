@@ -36,7 +36,7 @@ Allow location access when asked, and set it to *While Using the App*.
 1. **Course** → find your course. Three ways:
    - *Search near me* — everything mapped within 12 km.
    - Type a name → *Search nearby* — matches within 100 km of your last position.
-   - Type a name → *Search worldwide* — looks the place up globally, useful for a course
+   - Type a name → *Search courses* — looks the place up globally, useful for a course
      you're travelling to.
 
    Then hit *Download*. This is the only step that needs signal; it's cached afterwards.
@@ -67,31 +67,43 @@ Shots finishing in OB are charged stroke and distance: the model replays the sho
 where you stand and adds two. It's expensive, and it should be — one OB line will often
 take the driver out of your hands on a hole where the numbers otherwise liked it.
 
-## Two shots ahead
+## Planning horizon
 
-Off by default. With it on, the planner stops reading a flat average for what happens
-after this shot and instead optimises the *next* shot from each place the ball might
-finish, on a 15m grid.
+There are three levels. **This shot** is fastest and values the resulting position against
+the expected-strokes baseline. **Two shots** optimises the next decision from every likely
+landing area. **Entire hole** keeps applying that dynamic lookahead until the approach to
+the green, with cached landing-area values so it remains practical on a phone.
 
 This is what catches the things one-shot thinking misses: laying up to a number you like
 rather than one you don't, and favouring the side of the fairway that opens the green.
-It roughly triples the run time — still well under a second — and it does change answers,
-typically by moving the aim a couple of degrees.
+Entire-hole mode is most useful from the tee and on par 5s. It takes longer and uses fewer
+Monte Carlo samples internally than the one-shot planner.
 
-## Chasing a number
+## Make the cut
 
 Minimising expected strokes is the right objective across a whole season. It is *not* the
-right objective when you need a specific score with a few holes left.
+right objective when you need a specific round score.
 
-Turn on **Chasing a number**, enter how many strokes you can still spend and how many
-holes come after this one. Options are then ranked by the chance of getting in on those
-strokes rather than by the average. Behind the number it will take on water and OB risk
-that the ordinary mode rejects; ahead of it, it lays up.
+Turn on **Make the cut**, enter the target round score and the strokes already taken, then
+select the current hole. The planner uses the measured length and par of every mapped hole
+after it, switches to entire-hole lookahead, and ranks options by the modelled chance of
+finishing on the target or lower. Behind the number it can accept risk that the ordinary
+mode rejects; ahead of it, it protects the score.
 
 Two things to know. The gaps between options are often small — if the top two are within
-about a percentage point, that's noise, so take the shot you trust. And the model treats
-your remaining holes as an average round at your handicap, so it doesn't know that the
-17th is a brute.
+about a percentage point, that's noise, so take the shot you trust. Also keep **Strokes
+taken so far** current: the strategy is recalculated from the new score and ball position
+every time you plan.
+
+## Course map
+
+The shot view includes mapped fairways, greens, tees, bunkers, water, woods, individual
+trees, cart paths, buildings and the selected hole line. Carry rings are shown every 50
+yards or metres, along with a north arrow and the sampled shot pattern. **Map detail**
+hides or shows the contextual layers.
+
+Those layers are saved with the course and work offline. Courses downloaded with an older
+version need to be downloaded again once to add the richer context.
 
 ## Getting the bag right
 
@@ -133,7 +145,8 @@ The figure next to each option is **expected strokes to hole out**, including th
 you're about to hit. Lower is better. A difference of 0.05 is real; a difference of 0.01
 is noise — the ±figure under the options is the 95% interval.
 
-The bars show where the ball finishes across 2,200 simulated shots.
+The bars show where the simulated shots finish. The fastest horizon uses up to 2,200 final
+samples; deeper horizons trade some samples for lookahead decisions.
 
 ## Caveats worth knowing
 
@@ -141,9 +154,10 @@ The bars show where the ball finishes across 2,200 simulated shots.
 - **No wind.** Same.
 - **OB is only what you draw.** Shots leaving the course into an area you haven't marked
   are scored as a recovery, not stroke and distance. Mark the holes where it matters.
-- **Lookahead stops at two shots.** Full-hole dynamic programming would be better still,
-  particularly on par 5s where three-shot interactions matter. Two is where the cost
-  curve turned for a phone.
+- **Whole-hole planning is approximate.** It caches nearby landing positions on a coarse
+  grid and reduces the inner sample count. Treat tiny differences between options as noise.
+- **Make-the-cut odds are a model, not a forecast.** Future-hole score spreads come from
+  mapped length, par and handicap; they do not include weather, form or course rating.
 - **The baselines are approximations.** `ES_ANCHORS` and `PUTT_ANCHORS` near the top of
   the script are fitted curves in the shape of published scratch baselines, scaled by
   handicap with a simple multiplier. They're good enough to rank options against each
