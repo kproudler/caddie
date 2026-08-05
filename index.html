@@ -1,0 +1,1431 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Caddie</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#DDE2DA">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Caddie">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+/* ============ tokens: surveyor's site plan ============ */
+:root{
+  --paper:#DDE2DA; --card:#F1F4EE; --sunk:#D0D6CC;
+  --ink:#171C14; --ink2:#5A6455; --ink3:#8A9384; --line:#B6BFB1;
+  --signal:#C2005E; --signal-soft:#F2D3E1;
+  --c-green:#A9C68C; --c-fairway:#C6D8AB; --c-rough:#AFC098;
+  --c-bunker:#E3D3A2; --c-water:#9DBFD6; --c-tee:#BFCDB4; --c-ob:#CDB4B4;
+  --mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,monospace;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --pad:env(safe-area-inset-bottom,0px);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overscroll-behavior:none}
+body{
+  background:var(--paper);color:var(--ink);font-family:var(--sans);
+  font-size:15px;line-height:1.4;
+  display:flex;flex-direction:column;height:100dvh;
+}
+/* fine plan grid, the one bit of texture */
+body::before{
+  content:"";position:fixed;inset:0;pointer-events:none;opacity:.5;
+  background-image:linear-gradient(var(--line) .5px,transparent .5px),
+                   linear-gradient(90deg,var(--line) .5px,transparent .5px);
+  background-size:22px 22px;
+}
+.eyebrow{
+  font-family:var(--mono);font-size:10px;letter-spacing:.16em;
+  text-transform:uppercase;color:var(--ink3);
+}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+
+/* ============ chrome ============ */
+header{
+  position:relative;z-index:2;padding:calc(env(safe-area-inset-top,0px) + 10px) 16px 10px;
+  border-bottom:1px solid var(--line);display:flex;justify-content:space-between;
+  align-items:baseline;gap:12px;background:var(--paper);
+}
+header .name{font-weight:600;letter-spacing:-.01em;overflow:hidden;
+  text-overflow:ellipsis;white-space:nowrap}
+#gps{font-family:var(--mono);font-size:11px;color:var(--ink3);white-space:nowrap}
+#gps.live{color:var(--signal)}
+
+main{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;position:relative;z-index:1}
+.screen{display:none;padding:14px 14px 26px}
+.screen.on{display:block}
+
+nav{
+  position:relative;z-index:2;display:grid;grid-template-columns:1fr 1fr 1fr;
+  border-top:1px solid var(--line);background:var(--paper);
+  padding-bottom:var(--pad);
+}
+nav button{
+  background:none;border:0;padding:12px 4px 11px;font-family:var(--mono);
+  font-size:10px;letter-spacing:.16em;text-transform:uppercase;
+  color:var(--ink3);cursor:pointer;
+}
+nav button.on{color:var(--ink);box-shadow:inset 0 2px 0 var(--signal)}
+
+/* ============ blocks ============ */
+.card{background:var(--card);border:1px solid var(--line);padding:14px;margin-bottom:12px}
+.card>.eyebrow{display:block;margin-bottom:10px}
+button.act{
+  width:100%;padding:15px;background:var(--signal);color:#fff;border:0;
+  font-family:var(--mono);font-size:12px;letter-spacing:.14em;text-transform:uppercase;
+  cursor:pointer;
+}
+button.act:disabled{background:var(--sunk);color:var(--ink3)}
+button.ghost{
+  padding:9px 12px;background:transparent;border:1px solid var(--line);color:var(--ink);
+  font-family:var(--mono);font-size:11px;letter-spacing:.1em;text-transform:uppercase;cursor:pointer;
+}
+button.ghost.on{background:var(--ink);color:var(--card);border-color:var(--ink)}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+input,select{
+  font-family:var(--mono);font-size:15px;padding:9px 10px;background:var(--card);
+  border:1px solid var(--line);color:var(--ink);width:100%;border-radius:0;
+}
+input:focus,select:focus,button:focus-visible{outline:2px solid var(--signal);outline-offset:1px}
+label.f{display:block;margin-bottom:10px}
+label.f .eyebrow{display:block;margin-bottom:4px}
+.msg{font-size:13px;color:var(--ink2);margin:8px 0 0}
+.msg.err{color:var(--signal)}
+
+/* ============ play screen ============ */
+#holes{display:flex;gap:6px;overflow-x:auto;padding-bottom:8px;margin-bottom:10px;
+  scrollbar-width:none}
+#holes::-webkit-scrollbar{display:none}
+#holes button{
+  flex:0 0 auto;width:42px;height:46px;background:var(--card);border:1px solid var(--line);
+  font-family:var(--mono);font-size:16px;color:var(--ink2);cursor:pointer;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1;
+}
+#holes button span{font-size:9px;letter-spacing:.08em;color:var(--ink3)}
+#holes button.on{background:var(--ink);color:var(--card);border-color:var(--ink)}
+#holes button.on span{color:var(--c-fairway)}
+
+.dist{display:grid;grid-template-columns:1fr auto 1fr;align-items:end;gap:10px;
+  padding:4px 0 14px}
+.dist .big{font-family:var(--mono);font-size:64px;line-height:.82;letter-spacing:-.04em;
+  text-align:center;font-variant-numeric:tabular-nums}
+.dist .side{font-family:var(--mono);font-size:20px;color:var(--ink2);text-align:center;
+  font-variant-numeric:tabular-nums}
+.dist .lbl{text-align:center}
+
+#plot{width:100%;display:block;background:var(--card);border:1px solid var(--line);
+  touch-action:manipulation}
+.plotbar{display:flex;justify-content:space-between;align-items:center;gap:8px;
+  margin:8px 0 12px}
+
+.opt{border:1px solid var(--line);background:var(--card);padding:12px;margin-bottom:8px;
+  cursor:pointer;display:block;width:100%;text-align:left;font:inherit;color:inherit}
+.opt.on{border-color:var(--signal);border-width:2px;padding:11px}
+.opt .top{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.opt .club{font-weight:600}
+.opt .es{font-family:var(--mono);font-size:19px;font-variant-numeric:tabular-nums}
+.opt .aim{font-family:var(--mono);font-size:12px;color:var(--signal);letter-spacing:.06em}
+.opt .delta{font-family:var(--mono);font-size:12px;color:var(--ink3)}
+.bars{display:flex;height:7px;margin-top:10px;gap:1px}
+.bars i{display:block}
+.legend{display:flex;flex-wrap:wrap;gap:10px;margin-top:7px}
+.legend span{font-family:var(--mono);font-size:10px;color:var(--ink2);
+  display:flex;align-items:center;gap:4px}
+.legend i{width:8px;height:8px;display:block}
+
+/* ============ bag ============ */
+table{width:100%;border-collapse:collapse;font-family:var(--mono);font-size:13px}
+th{font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:var(--ink3);
+  font-weight:400;text-align:right;padding:0 0 6px}
+th:first-child{text-align:left}
+td{padding:3px 0;border-top:1px solid var(--line)}
+td input{padding:6px 4px;text-align:right;font-size:13px;border-color:transparent;
+  background:transparent}
+td input:first-child{text-align:left}
+td input:hover{border-color:var(--line)}
+td.name input{text-align:left}
+td.del button{background:none;border:0;color:var(--ink3);font-size:16px;cursor:pointer;padding:4px}
+.thin{font-size:12px;color:var(--ink2);margin:10px 0 0}
+
+/* ============ course list ============ */
+.crs{display:flex;justify-content:space-between;align-items:center;gap:10px;
+  padding:11px 0;border-top:1px solid var(--line)}
+.crs:first-of-type{border-top:0}
+.obbar{display:none;flex-wrap:wrap;gap:6px;margin:8px 0 4px}
+.obbar.on{display:flex}
+#obMsg:empty{display:none}
+.crs .t{font-size:14px}
+.crs .s{font-family:var(--mono);font-size:11px;color:var(--ink3)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="name" id="hdrName">No course loaded</div>
+  <div id="gps">GPS off</div>
+</header>
+
+<main>
+  <!-- ══════════ PLAY ══════════ -->
+  <section class="screen on" id="s-play">
+    <div id="playEmpty" class="card">
+      <span class="eyebrow">Start here</span>
+      <p class="msg">Load a course first. Open <b>Course</b>, find one near you, and download it. After that it works with no signal.</p>
+    </div>
+
+    <div id="playBody" style="display:none">
+      <div id="holes"></div>
+
+      <div class="dist">
+        <div><div class="side" id="dFront">—</div><div class="eyebrow lbl">Front</div></div>
+        <div><div class="big" id="dMid">—</div><div class="eyebrow lbl" id="dUnit">yards to centre</div></div>
+        <div><div class="side" id="dBack">—</div><div class="eyebrow lbl">Back</div></div>
+      </div>
+
+      <canvas id="plot"></canvas>
+      <div class="plotbar">
+        <div class="row">
+          <button class="ghost on" id="tapBall">Ball</button>
+          <button class="ghost" id="tapPin">Pin</button>
+          <button class="ghost" id="tapOB">Mark OB</button>
+        </div>
+        <button class="ghost" id="useGps">Use GPS</button>
+      </div>
+
+      <div class="obbar" id="obBar">
+        <button class="ghost on" id="obLine">Line</button>
+        <button class="ghost" id="obArea">Area</button>
+        <button class="ghost" id="obFlip">Flip side</button>
+        <button class="ghost" id="obUndo">Undo</button>
+        <button class="ghost" id="obSave">Save</button>
+        <button class="ghost" id="obClear">Clear all</button>
+      </div>
+      <p class="msg" id="obMsg"></p>
+
+      <div class="plotbar">
+        <button class="ghost" id="deep">Two shots ahead</button>
+        <button class="ghost" id="chase">Chasing a number</button>
+      </div>
+      <div class="card" id="chaseBox" style="display:none">
+        <span class="eyebrow">Chasing a number</span>
+        <div class="row">
+          <label class="f" style="flex:1;min-width:120px"><span class="eyebrow">Strokes left to spend</span>
+            <input id="tgtLeft" type="number" inputmode="numeric" value="5"></label>
+          <label class="f" style="flex:1;min-width:120px"><span class="eyebrow">Holes after this one</span>
+            <input id="tgtHoles" type="number" inputmode="numeric" value="0"></label>
+        </div>
+        <p class="thin" style="margin:0">Ranks by the chance of getting in on those strokes instead of by
+          the average. Behind the number it takes on risk; ahead of it, it protects.</p>
+      </div>
+
+      <button class="act" id="plan">Plan the shot</button>
+      <p class="msg" id="planMsg"></p>
+      <div id="options"></div>
+    </div>
+  </section>
+
+  <!-- ══════════ BAG ══════════ -->
+  <section class="screen" id="s-bag">
+    <div class="card">
+      <span class="eyebrow">You</span>
+      <label class="f"><span class="eyebrow">Handicap index</span>
+        <input id="hcp" type="number" inputmode="decimal" step="0.1" value="12"></label>
+      <label class="f"><span class="eyebrow">Units</span>
+        <select id="units"><option value="y">Yards</option><option value="m">Metres</option></select></label>
+      <p class="thin">Handicap stretches the expected-strokes baselines. It changes which shot wins, so keep it honest.</p>
+    </div>
+
+    <div class="card">
+      <span class="eyebrow">Putting</span>
+      <p class="thin" style="margin-top:0">Your average putts from each distance, holed out.
+        Count them for a few rounds rather than estimating.</p>
+      <table id="puttTable">
+        <thead><tr><th>From</th><th>3 ft</th><th>6 ft</th><th>10 ft</th><th>20 ft</th><th>30 ft</th><th>40 ft</th></tr></thead>
+        <tbody><tr><td class="name" style="font-size:11px;color:var(--ink3)">Putts</td></tr></tbody>
+      </table>
+      <div class="row" style="margin-top:10px"><button class="ghost" id="puttReset">Use baseline</button></div>
+      <p class="thin" id="puttNote"></p>
+    </div>
+
+    <div class="card">
+      <span class="eyebrow">Bag</span>
+      <p class="thin" style="margin-top:0">One row per <em>shot</em>, not per club. A stock 7 iron and a choked-down 7 iron are two rows.</p>
+      <table id="bagTable">
+        <thead><tr><th>Shot</th><th>Carry</th><th>±Carry</th><th>±Side</th><th>Roll</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <div class="row" style="margin-top:12px">
+        <button class="ghost" id="addClub">+ Add shot</button>
+        <button class="ghost" id="exportBag">Export</button>
+        <button class="ghost" id="importBag">Import</button>
+      </div>
+      <p class="thin"><b>±Carry</b> is one standard deviation of distance: about two thirds of your shots land within that of the average. <b>±Side</b> is the same left-to-right. Measure them, don't guess — 30 shots minimum, on grass.</p>
+    </div>
+  </section>
+
+  <!-- ══════════ COURSE ══════════ -->
+  <section class="screen" id="s-course">
+    <div class="card">
+      <span class="eyebrow">Downloaded</span>
+      <div id="cached"><p class="msg">Nothing saved yet.</p></div>
+    </div>
+    <div class="card">
+      <span class="eyebrow">Find a course</span>
+      <label class="f"><span class="eyebrow">By name</span>
+        <input id="nameQ" type="search" enterkeyhint="search" autocapitalize="words"
+               autocorrect="off" placeholder="Stoneham Golf Club"></label>
+      <div class="row" style="margin-bottom:12px">
+        <button class="ghost" id="findName">Search nearby</button>
+        <button class="ghost" id="findWorld">Search worldwide</button>
+      </div>
+      <button class="act" id="findNear">Search near me</button>
+      <p class="msg" id="findMsg"></p>
+      <div id="found"></div>
+    </div>
+    <div class="card">
+      <span class="eyebrow">Data</span>
+      <p class="thin" style="margin-top:0">Course shapes come from OpenStreetMap, © OpenStreetMap contributors, ODbL. Detail varies by course: some have every bunker traced, some are just an outline. If yours is thin, trace it at fairwaymapper.com and it'll appear here within minutes.</p>
+      <p class="thin" id="storeNote"></p>
+    </div>
+  </section>
+</main>
+
+<nav>
+  <button class="on" data-s="play">Play</button>
+  <button data-s="bag">Bag</button>
+  <button data-s="course">Course</button>
+</nav>
+
+<script>
+"use strict";
+/* ══════════════════════════════════════════════════════════════
+   1. STORAGE  (falls back to memory if the browser blocks it)
+   ══════════════════════════════════════════════════════════════ */
+const store = (() => {
+  let mem = {}, ok = true;
+  try { localStorage.setItem('__t', '1'); localStorage.removeItem('__t'); } catch (e) { ok = false; }
+  return {
+    ok,
+    get(k) { try { return ok ? localStorage.getItem(k) : (k in mem ? mem[k] : null); } catch (e) { return mem[k] ?? null; } },
+    set(k, v) { try { ok ? localStorage.setItem(k, v) : (mem[k] = v); return true; }
+                catch (e) { mem[k] = v; return false; } },
+    del(k) { try { ok ? localStorage.removeItem(k) : delete mem[k]; } catch (e) { delete mem[k]; } },
+    keys() { try { return ok ? Object.keys(localStorage) : Object.keys(mem); } catch (e) { return Object.keys(mem); } }
+  };
+})();
+const j = { get(k, d) { const v = store.get(k); if (!v) return d; try { return JSON.parse(v); } catch (e) { return d; } },
+            set(k, v) { return store.set(k, JSON.stringify(v)); } };
+
+/* ══════════════════════════════════════════════════════════════
+   2. GEOMETRY
+   ══════════════════════════════════════════════════════════════ */
+const YD = 0.9144, m2y = m => m / YD, y2m = y => y * YD, rad = d => d * Math.PI / 180;
+
+function makeProjector(lat0, lng0) {
+  const mLat = 111132.92 - 559.82 * Math.cos(2 * rad(lat0)) + 1.175 * Math.cos(4 * rad(lat0));
+  const mLng = 111412.84 * Math.cos(rad(lat0)) - 93.5 * Math.cos(3 * rad(lat0));
+  return { lat0, lng0, mLat, mLng,
+    xy: (lat, lng) => [(lng - lng0) * mLng, (lat - lat0) * mLat],
+    ll: (x, y) => [lat0 + y / mLat, lng0 + x / mLng] };
+}
+function ringBBox(pts) {
+  let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
+  for (const p of pts) { if (p[0] < a) a = p[0]; if (p[0] > c) c = p[0]; if (p[1] < b) b = p[1]; if (p[1] > d) d = p[1]; }
+  return [a, b, c, d];
+}
+function inRing(x, y, r) {
+  let inside = false;
+  for (let i = 0, k = r.length - 1; i < r.length; k = i++) {
+    const xi = r[i][0], yi = r[i][1], xj = r[k][0], yj = r[k][1];
+    if (((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi)) inside = !inside;
+  }
+  return inside;
+}
+function inFeature(x, y, f) {
+  const b = f.bbox;
+  if (x < b[0] || x > b[2] || y < b[1] || y > b[3]) return false;
+  let hit = false;
+  for (const r of f.outers) if (inRing(x, y, r)) { hit = true; break; }
+  if (!hit) return false;
+  for (const r of f.inners) if (inRing(x, y, r)) return false;
+  return true;
+}
+const LIE_ORDER = ['ob', 'water', 'bunker', 'green', 'fairway', 'tee', 'rough'];
+function classify(x, y, course) {
+  for (const lie of LIE_ORDER) {
+    const list = course.byLie[lie];
+    if (!list) continue;
+    for (const f of list) if (inFeature(x, y, f)) return lie;
+  }
+  if (course.boundary && !inFeature(x, y, course.boundary)) return 'recovery';
+  return 'rough';
+}
+
+/* ══════════════════════════════════════════════════════════════
+   3. EXPECTED STROKES
+   Approximate scratch baselines, piecewise-linear, in yards
+   (feet for putting). Edit these if you have better numbers.
+   ══════════════════════════════════════════════════════════════ */
+const ES_ANCHORS = {
+  fairway: [[5,2.10],[10,2.18],[20,2.40],[30,2.52],[40,2.60],[60,2.70],[80,2.75],[100,2.80],
+            [120,2.85],[140,2.91],[160,2.99],[180,3.08],[200,3.19],[220,3.30],[240,3.42],
+            [260,3.53],[280,3.65],[320,3.90]],
+  rough:   [[5,2.34],[10,2.45],[20,2.59],[30,2.70],[40,2.78],[60,2.91],[80,2.99],[100,3.03],
+            [120,3.10],[140,3.19],[160,3.28],[180,3.39],[200,3.50],[220,3.61],[240,3.72],
+            [260,3.83],[280,3.95],[320,4.20]],
+  bunker:  [[5,2.43],[10,2.48],[20,2.53],[30,2.66],[40,2.82],[60,2.98],[80,3.06],[100,3.14],
+            [120,3.23],[140,3.31],[160,3.40],[180,3.49],[200,3.58],[240,3.85],[280,4.10]],
+  recovery:[[20,3.20],[40,3.35],[60,3.45],[80,3.55],[100,3.65],[140,3.85],[180,4.05],
+            [220,4.25],[280,4.55]]
+};
+ES_ANCHORS.tee = ES_ANCHORS.fairway;
+const PUTT_ANCHORS = [[1,1.00],[2,1.01],[3,1.04],[4,1.13],[5,1.23],[6,1.34],[7,1.42],[8,1.50],
+  [9,1.56],[10,1.61],[15,1.78],[20,1.87],[25,1.94],[30,2.00],[40,2.09],[50,2.15],[60,2.21],
+  [70,2.28],[80,2.34],[90,2.40]];
+
+function interp(a, v) {
+  if (v <= a[0][0]) return a[0][1];
+  const L = a[a.length - 1];
+  if (v >= L[0]) { const P = a[a.length - 2];
+    return L[1] + (L[1] - P[1]) / (L[0] - P[0]) * (v - L[0]); }
+  for (let i = 1; i < a.length; i++) if (v <= a[i][0]) {
+    const p = a[i - 1], q = a[i];
+    return p[1] + (q[1] - p[1]) * (v - p[0]) / (q[0] - p[0]);
+  }
+  return L[1];
+}
+/* PUTT_CURVE starts as the baseline and is replaced by your measured numbers.
+   PUTT_OFFSET carries your putting skill into every off-green figure, since almost
+   every shot eventually ends in putts. Note that a flat offset shifts all options
+   equally and so changes no decisions — it is the SHAPE of your putting curve,
+   which prices proximity against safety, that moves the answer. */
+let PUTT_CURVE = PUTT_ANCHORS, PUTT_OFFSET = 0, PUTT_CUSTOM = false;
+function esFrom(lie, distYards, hcp) {
+  if (lie === 'green')
+    return 1 + (interp(PUTT_CURVE, distYards * 3) - 1) * (PUTT_CUSTOM ? 1 : 1 + 0.0060 * hcp);
+  return 1 + (interp(ES_ANCHORS[lie] || ES_ANCHORS.rough, distYards) - 1) * (1 + 0.0135 * hcp)
+           + PUTT_OFFSET;
+}
+/* normal CDF, for the chasing-a-number objective */
+function erf(x) {
+  const s = x < 0 ? -1 : 1; x = Math.abs(x);
+  const t = 1 / (1 + 0.3275911 * x);
+  const y = 1 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t
+                  - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x);
+  return s * y;
+}
+const Phi = z => 0.5 * (1 + erf(z / Math.SQRT2));
+
+/* ══════════════════════════════════════════════════════════════
+   4. MONTE CARLO
+   ══════════════════════════════════════════════════════════════ */
+let _spare = null;
+function gauss() {
+  if (_spare !== null) { const s = _spare; _spare = null; return s; }
+  let u, v, s;
+  do { u = Math.random() * 2 - 1; v = Math.random() * 2 - 1; s = u * u + v * v; } while (s === 0 || s >= 1);
+  const f = Math.sqrt(-2 * Math.log(s) / s); _spare = v * f; return u * f;
+}
+const ROLL_FACTOR = { fairway:1, tee:1, green:.55, rough:.35, bunker:.10, recovery:.4, water:0 };
+
+function simulate(course, origin, originLie, aim, club, target, o) {
+  const n = o.samples, hcp = o.handicap;
+  const sn = Math.sin(aim), cs = Math.cos(aim);
+  const tally = {}; let total = 0, sumSq = 0, wet = 0, obs = 0, pSum = 0;
+  const T = o.target;
+  const pts = o.keepPoints ? [] : null;
+  const originDist = m2y(Math.hypot(target.x - origin.x, target.y - origin.y));
+  const obCost = esFrom(originLie === 'green' ? 'fairway' : originLie, originDist, hcp) + 2;
+
+  for (let i = 0; i < n; i++) {
+    const carry = club.carry + gauss() * club.carrySd;
+    const off = gauss() * club.lateralSd;
+    let fx = origin.x + y2m(carry * sn + off * cs);
+    let fy = origin.y + y2m(carry * cs - off * sn);
+    let lie = classify(fx, fy, course);
+
+    if (lie !== 'water' && lie !== 'ob' && club.roll > 0) {
+      const rf = ROLL_FACTOR[lie] !== undefined ? ROLL_FACTOR[lie] : .5;
+      const roll = Math.max(0, (club.roll + gauss() * club.rollSd) * rf);
+      fx += y2m(roll * sn); fy += y2m(roll * cs);
+      lie = classify(fx, fy, course);
+    }
+    const d = m2y(Math.hypot(target.x - fx, target.y - fy));
+    let cost, extra = 0;
+    if (lie === 'ob') { cost = obCost; obs++; extra = 0.35; }
+    else if (lie === 'water') { cost = 1 + esFrom('rough', d + 5, hcp); wet++; extra = 0.3; }
+    else if (lie === 'recovery' && course.offCourseIsOB) { cost = obCost; obs++; extra = 0.35; }
+    else if (o.look && lie !== 'green' && d > 30) cost = o.look(fx, fy, lie, d);
+    else cost = esFrom(lie, d, hcp);
+
+    tally[lie] = (tally[lie] || 0) + 1;
+    total += cost; sumSq += cost * cost;
+    if (T) {
+      // strokes still to come are roughly normal around the expectation
+      const sg = 0.5 + 0.0035 * d + extra;
+      pSum += Phi((T.left - 1 - cost - T.muR) / Math.sqrt(sg * sg + T.sigR * T.sigR));
+    }
+    if (pts) pts.push([fx, fy, lie]);
+  }
+  const mean = total / n, varr = Math.max(0, sumSq / n - mean * mean);
+  return { clubName: club.name, aim, expected: 1 + mean, se: Math.sqrt(varr / n),
+           pWater: wet / n, pOB: obs / n, pTarget: T ? pSum / n : null,
+           lies: tally, n, points: pts };
+}
+
+/* Only the shapes within reach matter. Culling them first is a big speed win
+   on well-mapped courses, which can carry several hundred polygons. */
+function localSubset(course, origin, target, reachM) {
+  const pad = reachM + 40;
+  const box = [Math.min(origin.x, target.x) - pad, Math.min(origin.y, target.y) - pad,
+               Math.max(origin.x, target.x) + pad, Math.max(origin.y, target.y) + pad];
+  const hit = f => !(f.bbox[2] < box[0] || f.bbox[0] > box[2] || f.bbox[3] < box[1] || f.bbox[1] > box[3]);
+  const byLie = {};
+  for (const k in course.byLie) byLie[k] = course.byLie[k].filter(hit);
+  return { byLie, boundary: course.boundary, offCourseIsOB: course.offCourseIsOB };
+}
+
+/* Value of the position you leave yourself, found by optimising the NEXT shot from
+   there rather than reading a flat baseline. Cached on a 15m grid, because thousands
+   of simulated landing points collapse into a few hundred distinct cells. */
+function makeLookahead(course, target, bag, hcp) {
+  const cache = new Map(), CELL = 15;
+  return (x, y, lie, distY) => {
+    const key = ((x / CELL) | 0) + ',' + ((y / CELL) | 0) + ',' + lie;
+    const hit = cache.get(key);
+    if (hit !== undefined) return hit;
+    const origin = { x, y };
+    const base = Math.atan2(target.x - x, target.y - y);
+    const near = bag.slice().sort((a, b) =>
+      Math.abs(a.carry + a.roll - distY) - Math.abs(b.carry + b.roll - distY)).slice(0, 4);
+    let best = Infinity;
+    for (const club of near)
+      for (let a = -18; a <= 18; a += 6) {
+        const r = simulate(course, origin, lie, base + rad(a), club, target,
+          { samples: 60, handicap: hcp });
+        if (r.expected < best) best = r.expected;
+      }
+    cache.set(key, best);
+    return best;
+  };
+}
+
+function recommend(course, origin, target, bag, opt) {
+  const o = Object.assign({ handicap:12, coarse:220, fine:2200, spread:32, step:2,
+                            keep:5, depth:1, target:null }, opt);
+  const originLie = classify(origin.x, origin.y, course);
+  const base = Math.atan2(target.x - origin.x, target.y - origin.y);
+  const rank = o.target ? (a, b) => b.pTarget - a.pTarget : (a, b) => a.expected - b.expected;
+
+  const rough = [];
+  for (const club of bag) {
+    for (let a = -o.spread; a <= o.spread; a += o.step) {
+      rough.push(simulate(course, origin, originLie, base + rad(a), club, target,
+        { samples:o.coarse, handicap:o.handicap, target:o.target }));
+    }
+  }
+  rough.sort(rank);
+
+  const look = o.depth >= 2 ? makeLookahead(course, target, bag, o.handicap) : null;
+  const fineN = o.depth >= 2 ? Math.min(o.fine, 1200) : o.fine;
+  const shortN = o.target ? o.keep * 6 : o.keep * 4;
+  const refined = rough.slice(0, shortN).map(c =>
+    simulate(course, origin, originLie, c.aim, bag.find(b => b.name === c.clubName), target,
+      { samples:fineN, handicap:o.handicap, keepPoints:true, look, target:o.target }));
+  refined.sort(rank);
+
+  const out = [];
+  for (const r of refined) {
+    if (out.some(x => x.clubName === r.clubName && Math.abs(x.aim - r.aim) < rad(4))) continue;
+    out.push(r);
+    if (out.length >= o.keep) break;
+  }
+  return { originLie, baseBearing: base, options: out };
+}
+
+/* ══════════════════════════════════════════════════════════════
+   5. OVERPASS
+   ══════════════════════════════════════════════════════════════ */
+const ENDPOINTS = [
+  { url:'https://overpass-api.de/api/interpreter',        name:'overpass-api.de' },
+  { url:'https://overpass.kumi.systems/api/interpreter',  name:'kumi.systems' },
+  { url:'https://overpass.private.coffee/api/interpreter', name:'private.coffee' }
+];
+/* Every mirror gets its own deadline. Without one a busy mirror leaves the request
+   hanging indefinitely on a phone, which looks exactly like the app being stuck. */
+async function overpass(q, opt) {
+  const o = Object.assign({ timeout: 20000, onTry: null }, opt);
+  let last = null;
+  for (let i = 0; i < ENDPOINTS.length; i++) {
+    const ep = ENDPOINTS[i];
+    if (o.onTry) o.onTry(ep.name, i + 1, ENDPOINTS.length);
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(), o.timeout);
+    try {
+      const r = await fetch(ep.url + '?data=' + encodeURIComponent(q),
+        { method:'GET', signal: ac.signal, mode:'cors', cache:'no-store' });
+      clearTimeout(timer);
+      if (r.status === 429 || r.status === 504) { last = new Error(ep.name + ' is busy'); continue; }
+      if (!r.ok) { last = new Error(ep.name + ' returned ' + r.status); continue; }
+      const txt = await r.text();
+      let data;
+      try { data = JSON.parse(txt); }
+      catch (e) { last = new Error(ep.name + ' sent a broken reply'); continue; }
+      if (data.remark && !(data.elements || []).length) { last = new Error(data.remark.slice(0, 90)); continue; }
+      return data;
+    } catch (e) {
+      clearTimeout(timer);
+      last = new Error(e.name === 'AbortError'
+        ? ep.name + ' timed out after ' + Math.round(o.timeout / 1000) + 's'
+        : ep.name + ' could not be reached');
+    }
+  }
+  throw last || new Error('No mirror responded');
+}
+const qNear = (lat, lng, r) =>
+  `[out:json][timeout:25];nwr["leisure"="golf_course"](around:${r},${lat},${lng});out tags center;`;
+const rxEsc = t => t.replace(/[.*+?^${}()|[\]\\"]/g, '\\$&');
+const qName = (name, lat, lng, r) =>
+  `[out:json][timeout:25];nwr["leisure"="golf_course"]["name"~"${rxEsc(name)}",i]` +
+  `(around:${r},${lat},${lng});out tags center;`;
+
+/* Walk an "out geom" element for its lat/lng extent. */
+function boundsOf(el) {
+  let s = 90, w = 180, n = -90, e = -180;
+  const eat = g => { for (const p of g) {
+    if (p.lat < s) s = p.lat; if (p.lat > n) n = p.lat;
+    if (p.lon < w) w = p.lon; if (p.lon > e) e = p.lon; } };
+  if (el.geometry) eat(el.geometry);
+  if (el.members) for (const m of el.members) if (m.geometry) eat(m.geometry);
+  if (n < s) return null;
+  return [s, w, n, e];
+}
+/* Two steps rather than map_to_area: fetch the boundary, then everything in its
+   box. map_to_area needs Overpass to have built an area for the course, which it
+   has not always done. A box always works. */
+async function fetchCourse(type, id, onTry) {
+  const kind = type === 'relation' ? 'rel' : 'way';
+  const r1 = await overpass(`[out:json][timeout:60];${kind}(id:${id});out geom;`,
+    { timeout: 45000, onTry });
+  const el = r1.elements && r1.elements[0];
+  if (!el) throw new Error('OpenStreetMap has no shape for that course.');
+  const b = boundsOf(el);
+  if (!b) throw new Error('That course has no outline traced yet.');
+  const pad = 0.0006;
+  const box = `${b[0] - pad},${b[1] - pad},${b[2] + pad},${b[3] + pad}`;
+  const r2 = await overpass(
+    `[out:json][timeout:90];(nwr(${box})["golf"];nwr(${box})["natural"="water"];);out geom;`,
+    { timeout: 60000, onTry });
+  return { elements: r1.elements.concat(r2.elements || []) };
+}
+
+const LIE_OF = {
+  green:'green', fairway:'fairway', tee:'tee', bunker:'bunker', rough:'rough',
+  water_hazard:'water', lateral_water_hazard:'water', pond:'water'
+};
+function ringsOf(el) {
+  if (el.type === 'way' && el.geometry) return { outers:[el.geometry.map(p => [p.lon, p.lat])], inners:[] };
+  if (el.type === 'relation' && el.members) {
+    const outers = [], inners = [];
+    for (const m of el.members) {
+      if (!m.geometry || m.geometry.length < 3) continue;
+      (m.role === 'inner' ? inners : outers).push(m.geometry.map(p => [p.lon, p.lat]));
+    }
+    return { outers, inners };
+  }
+  return null;
+}
+/* Overpass JSON -> a compact course object, projected to metres */
+function buildCourse(raw, meta) {
+  let anchor = null;
+  for (const el of raw.elements) {
+    if (el.type === 'node') { anchor = [el.lat, el.lon]; break; }
+    const g = el.geometry || (el.members && el.members.find(m => m.geometry)?.geometry);
+    if (g && g.length) { anchor = [g[0].lat, g[0].lon]; break; }
+  }
+  if (!anchor) throw new Error('That course has no mapped shapes yet.');
+  const P = makeProjector(anchor[0], anchor[1]);
+  const rnd = xy => [Math.round(xy[0] * 10) / 10, Math.round(xy[1] * 10) / 10];
+  const conv = r => r.map(p => rnd(P.xy(p[1], p[0])));
+  const mk = rr => {
+    const outers = rr.outers.map(conv).filter(r => r.length > 2);
+    if (!outers.length) return null;
+    return { outers, inners: rr.inners.map(conv).filter(r => r.length > 2), bbox: ringBBox(outers.flat()) };
+  };
+
+  const byLie = { green:[], fairway:[], tee:[], bunker:[], water:[], rough:[], ob:[] };
+  const holes = []; let boundary = null;
+
+  for (const el of raw.elements) {
+    const t = el.tags || {};
+    const rr = ringsOf(el);
+    if (t.leisure === 'golf_course' && rr) { const f = mk(rr); if (f) boundary = f; continue; }
+    if (t.golf === 'hole' && el.geometry && el.geometry.length >= 2) {
+      holes.push({
+        ref: t.ref || t.name || '',
+        par: t.par ? +t.par : null,
+        line: el.geometry.map(p => rnd(P.xy(p.lat, p.lon)))
+      });
+      continue;
+    }
+    let lie = t.golf ? LIE_OF[t.golf] : null;
+    if (!lie && t.natural === 'water') lie = 'water';
+    if (!lie || !rr) continue;
+    const f = mk(rr); if (f) byLie[lie].push(f);
+  }
+  holes.sort((a, b) => (parseInt(a.ref, 10) || 99) - (parseInt(b.ref, 10) || 99));
+
+  // greens get a centroid + vertex list so we can do front/centre/back
+  const greens = byLie.green.map(f => {
+    const pts = f.outers.flat();
+    let sx = 0, sy = 0; for (const p of pts) { sx += p[0]; sy += p[1]; }
+    return { c: [sx / pts.length, sy / pts.length], pts };
+  });
+
+  return { name: meta.name, id: meta.id, type: meta.type,
+           lat0: P.lat0, lng0: P.lng0, byLie, holes, greens, boundary,
+           offCourseIsOB: false, saved: Date.now() };
+}
+/* rehydrate: bboxes aren't stored, recompute on load */
+function rehydrate(c) {
+  if (!c.byLie.ob) c.byLie.ob = [];
+  for (const k in c.byLie) for (const f of c.byLie[k]) f.bbox = ringBBox(f.outers.flat());
+  if (c.boundary) c.boundary.bbox = ringBBox(c.boundary.outers.flat());
+  return c;
+}
+
+/* ══════════════════════════════════════════════════════════════
+   6. STATE + UI
+   ══════════════════════════════════════════════════════════════ */
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const DEFAULT_BAG = [
+  { name:'Driver',  carry:230, carrySd:12, lateralSd:24, roll:18, rollSd:7 },
+  { name:'3 wood',  carry:210, carrySd:10, lateralSd:20, roll:15, rollSd:6 },
+  { name:'5 wood',  carry:195, carrySd:9,  lateralSd:17, roll:12, rollSd:5 },
+  { name:'4 iron',  carry:180, carrySd:9,  lateralSd:15, roll:9,  rollSd:4 },
+  { name:'5 iron',  carry:170, carrySd:8,  lateralSd:14, roll:8,  rollSd:4 },
+  { name:'6 iron',  carry:160, carrySd:8,  lateralSd:12, roll:7,  rollSd:3 },
+  { name:'7 iron',  carry:150, carrySd:7,  lateralSd:11, roll:6,  rollSd:3 },
+  { name:'8 iron',  carry:138, carrySd:7,  lateralSd:10, roll:5,  rollSd:3 },
+  { name:'9 iron',  carry:126, carrySd:6,  lateralSd:9,  roll:4,  rollSd:2 },
+  { name:'PW',      carry:112, carrySd:6,  lateralSd:8,  roll:3,  rollSd:2 },
+  { name:'GW',      carry:98,  carrySd:5,  lateralSd:7,  roll:3,  rollSd:2 },
+  { name:'SW',      carry:82,  carrySd:5,  lateralSd:6,  roll:2,  rollSd:1 }
+];
+const S = {
+  course: null, hole: 0, ball: null, pin: null, target: null,
+  gps: null, tapMode: 'ball', result: null, pick: 0, watch: null,
+  obMode: 'line', obPts: [], obSide: 1, deep: false, chase: false
+};
+let bag = j.get('bag', DEFAULT_BAG);
+let hcp = +(store.get('hcp') || 12);
+let units = store.get('units') || 'y';
+const toUnit = m => units === 'y' ? m2y(m) : m;
+const unitName = () => units === 'y' ? 'yards' : 'metres';
+
+/* ---------- tabs ---------- */
+$$('nav button').forEach(b => b.onclick = () => {
+  $$('nav button').forEach(x => x.classList.toggle('on', x === b));
+  $$('.screen').forEach(x => x.classList.toggle('on', x.id === 's-' + b.dataset.s));
+});
+
+/* ---------- GPS ---------- */
+function startGps() {
+  if (!navigator.geolocation) { $('#gps').textContent = 'No GPS'; return; }
+  if (S.watch !== null) return;
+  S.watch = navigator.geolocation.watchPosition(p => {
+    S.gps = { lat:p.coords.latitude, lng:p.coords.longitude, acc:p.coords.accuracy };
+    notePos({ lat:S.gps.lat, lng:S.gps.lng });
+    $('#gps').textContent = '\u25cf ' + Math.round(p.coords.accuracy) + 'm';
+    $('#gps').classList.add('live');
+    if (S.course) drawPlot();
+  }, err => {
+    $('#gps').textContent = err.code === 1 ? 'GPS blocked' : 'GPS lost';
+    $('#gps').classList.remove('live');
+  }, { enableHighAccuracy:true, maximumAge:2000, timeout:15000 });
+}
+let wakeLock = null;
+async function keepAwake() {
+  try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {}
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') keepAwake();
+});
+
+/* ---------- course screen ---------- */
+$('#storeNote').textContent = store.ok
+  ? 'Courses are saved on this device, so they work with no signal.'
+  : 'This browser is blocking storage, so downloads last only until you close the tab. Save the page to your home screen for offline use.';
+
+function cachedList() {
+  return store.keys().filter(k => k.startsWith('course:'))
+    .map(k => { try { const c = JSON.parse(store.get(k)); return { key:k, name:c.name, holes:c.holes.length,
+      shapes: Object.values(c.byLie).reduce((a, b) => a + b.length, 0) }; } catch (e) { return null; } })
+    .filter(Boolean);
+}
+function renderCached() {
+  const list = cachedList(), el = $('#cached');
+  if (!list.length) { el.innerHTML = '<p class="msg">Nothing saved yet.</p>'; return; }
+  el.innerHTML = '';
+  for (const c of list) {
+    const d = document.createElement('div'); d.className = 'crs';
+    d.innerHTML = `<div><div class="t">${esc(c.name)}</div>
+      <div class="s">${c.holes} holes \u00b7 ${c.shapes} shapes</div></div>`;
+    const row = document.createElement('div'); row.className = 'row';
+    const open = document.createElement('button'); open.className = 'ghost'; open.textContent = 'Open';
+    open.onclick = () => loadCourse(c.key);
+    const del = document.createElement('button'); del.className = 'ghost'; del.textContent = 'Delete';
+    del.onclick = () => { store.del(c.key); renderCached(); };
+    row.append(open, del); d.append(row); el.append(d);
+  }
+}
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[m]));
+
+/* Remember the last fix so name search works before GPS has settled. */
+let lastPos = j.get('lastpos', null);
+function notePos(p) { lastPos = p; j.set('lastpos', p); }
+
+const fmsg = (t, err) => { const m = $('#findMsg'); m.className = 'msg' + (err ? ' err' : ''); m.textContent = t; };
+const busy = (b, on, label) => { b.disabled = on; b.textContent = on ? '\u2026' : label; };
+
+async function getPos(soft) {
+  if (S.gps) { notePos(S.gps); return S.gps; }
+  startGps();
+  try {
+    const p = await new Promise((res, rej) => navigator.geolocation.getCurrentPosition(
+      q => res({ lat:q.coords.latitude, lng:q.coords.longitude }), rej,
+      { enableHighAccuracy:false, timeout:12000, maximumAge:120000 }));
+    notePos(p); return p;
+  } catch (e) {
+    if (soft && lastPos) return lastPos;
+    return null;
+  }
+}
+
+/* Render a result list. `list` holds Overpass elements with tags.name. */
+function showResults(list, pos) {
+  const box = $('#found'); box.innerHTML = '';
+  const seen = new Set();
+  let n = 0;
+  for (const e of list) {
+    const key = e.type + e.id;
+    if (seen.has(key) || !e.tags || !e.tags.name) continue;
+    seen.add(key);
+    const c = e.center || (e.lat != null ? { lat:e.lat, lon:e.lon } : null);
+    const where = pos && c ? (haversine(pos.lat, pos.lng, c.lat, c.lon) / 1000).toFixed(1) + ' km'
+                           : (e.tags['addr:city'] || e.tags['addr:county'] || '');
+    const d = document.createElement('div'); d.className = 'crs';
+    d.innerHTML = `<div><div class="t">${esc(e.tags.name)}</div><div class="s">${esc(where)}</div></div>`;
+    const b = document.createElement('button'); b.className = 'ghost'; b.textContent = 'Download';
+    b.onclick = () => download(e, b, $('#findMsg'));
+    d.append(b); box.append(d);
+    if (++n >= 15) break;
+  }
+  return n;
+}
+
+/* ---- search near me ---- */
+$('#findNear').onclick = async () => {
+  const btn = $('#findNear'); busy(btn, true, 'Search near me');
+  fmsg('Getting your position\u2026');
+  const pos = await getPos(true);
+  if (!pos) { busy(btn, false, 'Search near me');
+    fmsg('Location unavailable. Allow location access, or search by name instead.', true); return; }
+  try {
+    const r = await overpass(qNear(pos.lat, pos.lng, 12000),
+      { onTry: (nm, i, t) => fmsg(`Searching OpenStreetMap via ${nm} (${i} of ${t})\u2026`) });
+    const found = showResults(r.elements, pos);
+    fmsg(found ? found + ' nearby. Downloading takes a few seconds each.'
+               : 'No courses mapped within 12 km. Try searching by name.');
+  } catch (e) { fmsg(e.message + '. Tap again to retry, or search by name.', true); }
+  busy(btn, false, 'Search near me');
+};
+
+/* ---- search by name, near the last known position ---- */
+$('#findName').onclick = async () => {
+  const q = $('#nameQ').value.trim();
+  if (q.length < 3) { fmsg('Type at least three letters of the course name.', true); return; }
+  const btn = $('#findName'); busy(btn, true, 'Search nearby');
+  const pos = await getPos(true);
+  if (!pos) { busy(btn, false, 'Search nearby');
+    fmsg('No position yet, so there is nowhere to search around. Use Search worldwide.', true); return; }
+  try {
+    const r = await overpass(qName(q, pos.lat, pos.lng, 100000),
+      { onTry: (nm, i, t) => fmsg(`Looking for "${q}" within 100 km via ${nm} (${i} of ${t})\u2026`) });
+    const found = showResults(r.elements, pos);
+    fmsg(found ? found + ' matched within 100 km.'
+               : `Nothing matching "${q}" within 100 km. Try Search worldwide, or fewer words.`);
+  } catch (e) { fmsg(e.message + '. Tap again to retry.', true); }
+  busy(btn, false, 'Search nearby');
+};
+
+/* ---- search by name anywhere, via Nominatim ---- */
+$('#findWorld').onclick = async () => {
+  const q = $('#nameQ').value.trim();
+  if (q.length < 3) { fmsg('Type at least three letters of the course name.', true); return; }
+  const btn = $('#findWorld'); busy(btn, true, 'Search worldwide');
+  fmsg(`Looking up "${q}" worldwide\u2026`);
+  try {
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(), 20000);
+    const r = await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=20&q='
+      + encodeURIComponent(q + ' golf'), { signal: ac.signal, cache:'no-store' });
+    clearTimeout(timer);
+    if (!r.ok) throw new Error('Search service returned ' + r.status);
+    const hits = await r.json();
+
+    // Nominatim entries that are already the golf course polygon can be used directly
+    const direct = hits
+      .filter(x => x.class === 'leisure' && x.type === 'golf_course'
+                   && (x.osm_type === 'way' || x.osm_type === 'relation'))
+      .map(x => ({ type: x.osm_type, id: x.osm_id,
+                   tags: { name: (x.name || x.display_name.split(',')[0]),
+                           'addr:city': x.display_name.split(',').slice(1, 3).join(',').trim() },
+                   lat: +x.lat, lon: +x.lon }));
+    if (direct.length) {
+      showResults(direct, null);
+      fmsg(direct.length + ' found. Downloading takes a few seconds each.');
+    } else if (hits.length) {
+      // otherwise take the best guess at a location and sweep around it
+      const h = hits[0];
+      fmsg(`Nothing exact. Looking around ${h.display_name.split(',')[0]}\u2026`);
+      const r2 = await overpass(qNear(+h.lat, +h.lon, 15000),
+        { onTry: (nm, i, t) => fmsg(`Searching near ${h.display_name.split(',')[0]} via ${nm} (${i} of ${t})\u2026`) });
+      const found = showResults(r2.elements, { lat:+h.lat, lng:+h.lon });
+      fmsg(found ? found + ' near there. Pick the right one.'
+                 : `Nothing mapped near "${q}". The course may not be in OpenStreetMap yet.`);
+    } else {
+      fmsg(`No place called "${q}" found. Try adding the town.`);
+    }
+  } catch (e) {
+    fmsg(e.name === 'AbortError' ? 'Worldwide search timed out. Tap again to retry.'
+                                 : e.message + '. Tap again to retry.', true);
+  }
+  busy(btn, false, 'Search worldwide');
+};
+
+$('#nameQ').addEventListener('keydown', e => { if (e.key === 'Enter') $('#findName').click(); });
+
+function haversine(a1, o1, a2, o2) {
+  const R = 6371008.8, dA = rad(a2 - a1), dO = rad(o2 - o1);
+  const h = Math.sin(dA / 2) ** 2 + Math.cos(rad(a1)) * Math.cos(rad(a2)) * Math.sin(dO / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+async function download(el, btn, msg) {
+  btn.disabled = true; btn.textContent = 'Downloading\u2026';
+  try {
+    const raw = await fetchCourse(el.type, el.id, (nm, i, t) => {
+      msg.className = 'msg';
+      msg.textContent = `Downloading ${el.tags.name} via ${nm} (${i} of ${t})\u2026`;
+    });
+    const c = buildCourse(raw, { name: el.tags.name, id: el.id, type: el.type });
+    const key = 'course:' + el.type + el.id;
+    const shapes = Object.values(c.byLie).reduce((a, b) => a + b.length, 0);
+    const saved = j.set(key, c);
+    btn.textContent = saved ? 'Saved' : 'Loaded';
+    msg.className = 'msg';
+    msg.textContent = (saved ? 'Saved ' : 'Loaded ') + c.name + ': ' +
+      c.holes.length + ' holes, ' + shapes + ' shapes.' +
+      (shapes < 20 ? ' That is thin \u2014 expect rough answers until more of it is traced.' : '') +
+      (saved ? '' : ' Storage is full, so it will not survive a restart. Delete a course you no longer need.');
+    renderCached(); loadCourse(key);
+  } catch (e) {
+    btn.disabled = false; btn.textContent = 'Retry';
+    msg.className = 'msg err'; msg.textContent = 'Download failed: ' + e.message;
+  }
+}
+function loadCourse(key) {
+  const c = j.get(key, null); if (!c) return;
+  S.course = rehydrate(c); S.hole = 0; S.result = null;
+  store.set('last', key);
+  $('#hdrName').textContent = c.name;
+  if (!c.holes.length && !c.greens.length) {
+    $('#playBody').style.display = 'none';
+    $('#playEmpty').style.display = '';
+    $('#playEmpty').innerHTML = '<span class="eyebrow">Not enough detail</span>' +
+      '<p class="msg">' + esc(c.name) + ' has no greens or hole lines traced in OpenStreetMap, ' +
+      'so there is nothing to aim at. Trace it at fairwaymapper.com, then download it again.</p>';
+    return;
+  }
+  $('#playEmpty').style.display = 'none';
+  $('#playBody').style.display = '';
+  renderHoles(); selectHole(0);
+  $$('nav button').forEach(x => x.classList.toggle('on', x.dataset.s === 'play'));
+  $$('.screen').forEach(x => x.classList.toggle('on', x.id === 's-play'));
+  startGps(); keepAwake();
+}
+
+/* ---------- play screen ---------- */
+function renderHoles() {
+  const box = $('#holes'); box.innerHTML = '';
+  const hs = S.course.holes;
+  if (!hs.length) {
+    S.course.greens.forEach((g, i) => box.append(holeBtn(i, String(i + 1), '')));
+    return;
+  }
+  hs.forEach((h, i) => box.append(holeBtn(i, h.ref || String(i + 1), h.par ? 'par ' + h.par : '')));
+}
+function holeBtn(i, label, sub) {
+  const b = document.createElement('button');
+  b.innerHTML = esc(label) + (sub ? `<span>${esc(sub)}</span>` : '');
+  b.onclick = () => selectHole(i);
+  return b;
+}
+function nearestGreen(pt) {
+  let best = null, bd = Infinity;
+  for (const g of S.course.greens) {
+    const d = Math.hypot(g.c[0] - pt[0], g.c[1] - pt[1]);
+    if (d < bd) { bd = d; best = g; }
+  }
+  return best;
+}
+function selectHole(i) {
+  S.hole = i; S.result = null; S.pick = 0;
+  [...$('#holes').children].forEach((b, k) => b.classList.toggle('on', k === i));
+  const hs = S.course.holes;
+  if (hs.length) {
+    const h = hs[i];
+    S.ball = { x: h.line[0][0], y: h.line[0][1] };
+    const end = h.line[h.line.length - 1];
+    const g = nearestGreen(end);
+    S.pin = g ? { x:g.c[0], y:g.c[1] } : { x:end[0], y:end[1] };
+    S.green = g;
+  } else {
+    const g = S.course.greens[i];
+    S.green = g; S.pin = { x:g.c[0], y:g.c[1] };
+    S.ball = { x:g.c[0], y:g.c[1] - 300 };
+  }
+  $('#options').innerHTML = ''; $('#planMsg').textContent = '';
+  updateDistances(); drawPlot();
+}
+function gpsPoint() {
+  if (!S.gps || !S.course) return null;
+  const P = makeProjector(S.course.lat0, S.course.lng0);
+  const [x, y] = P.xy(S.gps.lat, S.gps.lng);
+  return { x, y };
+}
+$('#useGps').onclick = () => {
+  const p = gpsPoint();
+  if (!p) { $('#planMsg').className = 'msg err'; $('#planMsg').textContent = 'No GPS fix yet.'; return; }
+  S.ball = p; S.result = null; $('#options').innerHTML = '';
+  updateDistances(); drawPlot();
+};
+$('#tapBall').onclick = () => setTap('ball');
+$('#tapPin').onclick = () => setTap('pin');
+$('#tapOB').onclick = () => setTap(S.tapMode === 'ob' ? 'ball' : 'ob');
+function setTap(m) {
+  S.tapMode = m;
+  $('#tapBall').classList.toggle('on', m === 'ball');
+  $('#tapPin').classList.toggle('on', m === 'pin');
+  $('#tapOB').classList.toggle('on', m === 'ob');
+  $('#obBar').classList.toggle('on', m === 'ob');
+  if (m !== 'ob') { S.obPts = []; $('#obMsg').textContent = ''; }
+  else obHint();
+  drawPlot();
+}
+
+/* ---------- out of bounds ---------- */
+function obHint() {
+  const n = S.course && S.course.byLie.ob ? S.course.byLie.ob.length : 0;
+  const saved = n ? ` ${n} saved on this course.` : '';
+  $('#obMsg').className = 'msg';
+  $('#obMsg').textContent = (S.obMode === 'line'
+    ? 'Tap the two ends of the OB fence, then Flip side if it shaded the wrong way.'
+    : 'Tap around the OB area, three points or more.') + saved;
+}
+function obPreview() {
+  if (S.tapMode !== 'ob') return null;
+  if (S.obMode === 'line' && S.obPts.length >= 2) {
+    const a = S.obPts[0], b = S.obPts[1];
+    let dx = b[0] - a[0], dy = b[1] - a[1];
+    const L = Math.hypot(dx, dy) || 1; dx /= L; dy /= L;
+    const ext = 25, dep = 140;
+    const p0 = [a[0] - dx * ext, a[1] - dy * ext], p1 = [b[0] + dx * ext, b[1] + dy * ext];
+    const nx = dy * S.obSide, ny = -dx * S.obSide;
+    return [p0, p1, [p1[0] + nx * dep, p1[1] + ny * dep], [p0[0] + nx * dep, p0[1] + ny * dep]];
+  }
+  if (S.obMode === 'area' && S.obPts.length >= 3) return S.obPts.slice();
+  return null;
+}
+function saveCourse() {
+  const key = 'course:' + S.course.type + S.course.id;
+  if (!j.set(key, S.course)) {
+    $('#obMsg').className = 'msg err';
+    $('#obMsg').textContent = 'Storage is full, so that OB line will not survive a restart.';
+    return false;
+  }
+  return true;
+}
+$('#obLine').onclick = () => { S.obMode = 'line'; S.obPts = [];
+  $('#obLine').classList.add('on'); $('#obArea').classList.remove('on'); obHint(); drawPlot(); };
+$('#obArea').onclick = () => { S.obMode = 'area'; S.obPts = [];
+  $('#obArea').classList.add('on'); $('#obLine').classList.remove('on'); obHint(); drawPlot(); };
+$('#obFlip').onclick = () => { S.obSide *= -1; drawPlot(); };
+$('#obUndo').onclick = () => {
+  if (S.obPts.length) S.obPts.pop();
+  else if (S.course.byLie.ob.length) { S.course.byLie.ob.pop(); saveCourse(); }
+  S.result = null; $('#options').innerHTML = ''; obHint(); drawPlot();
+};
+$('#obClear').onclick = () => {
+  S.course.byLie.ob = []; S.obPts = []; saveCourse();
+  S.result = null; $('#options').innerHTML = ''; obHint(); drawPlot();
+};
+$('#obSave').onclick = () => {
+  const ring = obPreview();
+  if (!ring) { obHint(); return; }
+  const r = ring.map(pt => [Math.round(pt[0] * 10) / 10, Math.round(pt[1] * 10) / 10]);
+  r.push(r[0].slice());
+  S.course.byLie.ob.push({ outers: [r], inners: [], bbox: ringBBox(r) });
+  S.obPts = [];
+  const ok = saveCourse();
+  S.result = null; $('#options').innerHTML = '';
+  drawPlot();
+  if (ok) { $('#obMsg').className = 'msg';
+    $('#obMsg').textContent = `Saved. ${S.course.byLie.ob.length} OB ${S.course.byLie.ob.length === 1 ? 'area' : 'areas'} on this course. Shots finishing there now cost stroke and distance.`; }
+};
+
+function updateDistances() {
+  if (!S.ball || !S.pin) return;
+  const mid = Math.hypot(S.pin.x - S.ball.x, S.pin.y - S.ball.y);
+  let front = mid, back = mid;
+  if (S.green) {
+    let lo = Infinity, hi = -Infinity;
+    for (const p of S.green.pts) {
+      const d = Math.hypot(p[0] - S.ball.x, p[1] - S.ball.y);
+      if (d < lo) lo = d; if (d > hi) hi = d;
+    }
+    front = lo; back = hi;
+  }
+  $('#dMid').textContent = Math.round(toUnit(mid));
+  $('#dFront').textContent = Math.round(toUnit(front));
+  $('#dBack').textContent = Math.round(toUnit(back));
+  $('#dUnit').textContent = unitName() + ' to pin';
+}
+
+/* ---------- the plot ---------- */
+const FILL = { green:'--c-green', fairway:'--c-fairway', tee:'--c-tee',
+               bunker:'--c-bunker', water:'--c-water', rough:'--c-rough', ob:'--c-ob' };
+let view = null;
+function drawPlot() {
+  const cv = $('#plot'), dpr = Math.min(devicePixelRatio || 1, 2.5);
+  const w = cv.clientWidth || 340, h = Math.round(w * 1.15);
+  cv.width = w * dpr; cv.height = h * dpr; cv.style.height = h + 'px';
+  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  g.clearRect(0, 0, w, h);
+  if (!S.course || !S.ball || !S.pin) return;
+
+  // rotate so the shot plays up the screen
+  const b = Math.atan2(S.pin.x - S.ball.x, S.pin.y - S.ball.y);
+  const sn = Math.sin(-b), cs = Math.cos(-b);
+  const rot = p => { const dx = p[0] - S.ball.x, dy = p[1] - S.ball.y;
+    return [dx * cs + dy * sn, -dx * sn + dy * cs]; };
+  const shotLen = Math.hypot(S.pin.x - S.ball.x, S.pin.y - S.ball.y);
+  const halfW = Math.max(70, shotLen * 0.42);
+  const padB = 25, padT = Math.max(30, shotLen * 0.13);
+  const scale = Math.min(w / (halfW * 2), h / (shotLen + padB + padT));
+  const T = p => { const r = rot(p); return [w / 2 + r[0] * scale, h - padB * scale - r[1] * scale]; };
+  view = { T, inv: (px, py) => {
+    const rx = (px - w / 2) / scale, ry = (h - padB * scale - py) / scale;
+    return { x: S.ball.x + rx * cs - ry * sn, y: S.ball.y + rx * sn + ry * cs };
+  } };
+
+  const drawF = (f, col) => {
+    g.fillStyle = col;
+    g.beginPath();
+    for (const ring of f.outers.concat(f.inners)) {
+      ring.forEach((p, i) => { const q = T(p); i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]); });
+      g.closePath();
+    }
+    g.fill('evenodd');
+  };
+  for (const lie of ['rough', 'fairway', 'tee', 'green', 'bunker', 'water', 'ob'])
+    for (const f of (S.course.byLie[lie] || [])) drawF(f, css(FILL[lie]));
+  // hatch saved OB so it never reads as terrain
+  g.strokeStyle = 'rgba(150,40,40,.55)'; g.lineWidth = 1;
+  for (const f of (S.course.byLie.ob || [])) {
+    g.save(); g.beginPath();
+    for (const r of f.outers) { r.forEach((pt, i) => { const q = T(pt); i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]); }); g.closePath(); }
+    g.clip();
+    const bb = f.bbox, c0 = T([bb[0], bb[1]]), c1 = T([bb[2], bb[3]]);
+    const lo = Math.min(c0[0], c1[0]) - h, hi = Math.max(c0[0], c1[0]) + h;
+    for (let x = lo; x < hi; x += 9) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x + h, h); g.stroke(); }
+    g.restore();
+  }
+  // the shape currently being drawn
+  const prev = obPreview();
+  if (prev) {
+    g.fillStyle = 'rgba(194,0,94,.20)'; g.strokeStyle = css('--signal'); g.lineWidth = 1.6;
+    g.beginPath();
+    prev.forEach((pt, i) => { const q = T(pt); i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]); });
+    g.closePath(); g.fill(); g.setLineDash([6, 4]); g.stroke(); g.setLineDash([]);
+  }
+  if (S.tapMode === 'ob') for (const pt of S.obPts) {
+    const q = T(pt); g.fillStyle = css('--signal');
+    g.beginPath(); g.arc(q[0], q[1], 4, 0, 7); g.fill();
+  }
+
+  // sampled landing points — the signature layer
+  const R = S.result && S.result.options[S.pick];
+  if (R && R.points) {
+    for (const p of R.points) {
+      const q = T(p);
+      if (q[0] < -20 || q[0] > w + 20 || q[1] < -20 || q[1] > h + 20) continue;
+      g.fillStyle = p[2] === 'water' ? 'rgba(20,60,90,.5)' : 'rgba(23,28,20,.22)';
+      g.fillRect(q[0] - .9, q[1] - .9, 1.8, 1.8);
+    }
+    // aim vector, drawn like a surveyor's annotation
+    const len = y2m(R.clubName ? bagOf(R.clubName).carry + bagOf(R.clubName).roll : 200);
+    const tip = [S.ball.x + len * Math.sin(R.aim), S.ball.y + len * Math.cos(R.aim)];
+    const a = T([S.ball.x, S.ball.y]), c = T(tip);
+    g.strokeStyle = css('--signal'); g.lineWidth = 1.6;
+    g.setLineDash([7, 5]); g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(c[0], c[1]); g.stroke();
+    g.setLineDash([]);
+    g.beginPath(); g.arc(c[0], c[1], 4.5, 0, 7); g.stroke();
+  }
+
+  // pin
+  const p = T([S.pin.x, S.pin.y]);
+  g.strokeStyle = css('--ink'); g.lineWidth = 1.4;
+  g.beginPath(); g.moveTo(p[0], p[1] + 4); g.lineTo(p[0], p[1] - 13); g.stroke();
+  g.fillStyle = css('--signal'); g.beginPath();
+  g.moveTo(p[0], p[1] - 13); g.lineTo(p[0] + 9, p[1] - 10); g.lineTo(p[0], p[1] - 7); g.fill();
+
+  // ball
+  const a = T([S.ball.x, S.ball.y]);
+  g.fillStyle = css('--card'); g.strokeStyle = css('--ink'); g.lineWidth = 1.6;
+  g.beginPath(); g.arc(a[0], a[1], 5, 0, 7); g.fill(); g.stroke();
+
+  // live GPS dot if the ball has been moved away from it
+  const gp = gpsPoint();
+  if (gp && Math.hypot(gp.x - S.ball.x, gp.y - S.ball.y) > 4) {
+    const q = T([gp.x, gp.y]);
+    g.fillStyle = 'rgba(194,0,94,.35)';
+    g.beginPath(); g.arc(q[0], q[1], 4, 0, 7); g.fill();
+  }
+  // scale bar
+  const unit = units === 'y' ? y2m(50) : 50;
+  const px = unit * scale;
+  g.strokeStyle = css('--ink3'); g.lineWidth = 1;
+  g.beginPath(); g.moveTo(12, h - 12); g.lineTo(12 + px, h - 12);
+  g.moveTo(12, h - 16); g.lineTo(12, h - 8); g.moveTo(12 + px, h - 16); g.lineTo(12 + px, h - 8); g.stroke();
+  g.fillStyle = css('--ink3'); g.font = '10px ' + css('--mono');
+  g.fillText('50' + (units === 'y' ? 'y' : 'm'), 12 + px + 6, h - 8.5);
+}
+const bagOf = n => bag.find(b => b.name === n) || bag[0] ||
+  { name:'', carry:180, carrySd:10, lateralSd:15, roll:8, rollSd:4 };
+
+$('#plot').addEventListener('click', e => {
+  if (!view) return;
+  const r = e.target.getBoundingClientRect();
+  const p = view.inv(e.clientX - r.left, e.clientY - r.top);
+  if (S.tapMode === 'ob') {
+    if (S.obMode === 'line' && S.obPts.length >= 2) S.obPts = [];
+    S.obPts.push([p.x, p.y]); drawPlot(); return;
+  }
+  if (S.tapMode === 'ball') S.ball = p; else { S.pin = p; S.green = nearestGreen([p.x, p.y]); }
+  S.result = null; $('#options').innerHTML = '';
+  updateDistances(); drawPlot();
+});
+addEventListener('resize', () => { if (S.course) drawPlot(); });
+
+/* ---------- plan ---------- */
+$('#deep').onclick = () => { S.deep = !S.deep; $('#deep').classList.toggle('on', S.deep);
+  store.set('deep', S.deep ? '1' : ''); };
+$('#chase').onclick = () => { S.chase = !S.chase; $('#chase').classList.toggle('on', S.chase);
+  $('#chaseBox').style.display = S.chase ? '' : 'none'; };
+
+$('#plan').onclick = () => {
+  if (!S.course || !S.ball || !S.pin) return;
+  const btn = $('#plan'); btn.disabled = true; btn.textContent = 'Working\u2026';
+  $('#planMsg').className = 'msg'; $('#planMsg').textContent = '';
+  setTimeout(() => {
+    try {
+      if (!bag.length) throw new Error('your bag is empty \u2014 add a shot first');
+      const dist = m2y(Math.hypot(S.pin.x - S.ball.x, S.pin.y - S.ball.y));
+      // only consider shots that could plausibly be in play
+      const usable = bag.filter(c => c.carry + c.roll <= dist * 1.35 + 25);
+      const use = usable.length ? usable : [bag.reduce((a, b) => a.carry < b.carry ? a : b)];
+      const reach = y2m(Math.max.apply(null, use.map(c => c.carry + c.roll + 3 * c.carrySd)));
+      const sub = localSubset(S.course, S.ball, S.pin, reach);
+      let tgt = null;
+      if (S.chase) {
+        const left = +$('#tgtLeft').value || 0;
+        const R = Math.max(0, Math.round(+$('#tgtHoles').value || 0));
+        const per = 4 + hcp / 18, sig = 0.95 + 0.02 * hcp;
+        tgt = { left, muR: R * per, sigR: Math.sqrt(R) * sig };
+      }
+      S.result = recommend(sub, S.ball, S.pin, use, {
+        handicap: hcp, keep: 5, depth: S.deep ? 2 : 1, target: tgt });
+      S.pick = 0;
+      renderOptions();
+      drawPlot();
+    } catch (e) {
+      $('#planMsg').className = 'msg err'; $('#planMsg').textContent = 'Could not plan that shot: ' + e.message;
+    }
+    btn.disabled = false; btn.textContent = 'Plan the shot';
+  }, 30);
+};
+const LIE_LABEL = { green:'green', fairway:'fairway', rough:'rough', bunker:'sand',
+  water:'water', tee:'tee', recovery:'off course', ob:'out of bounds' };
+function renderOptions() {
+  const box = $('#options'); box.innerHTML = '';
+  const chasing = S.result.options[0].pTarget != null;
+  const best = chasing ? S.result.options[0].pTarget : S.result.options[0].expected;
+  const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  S.result.options.forEach((o, i) => {
+    const degRaw = (o.aim - S.result.baseBearing) * 180 / Math.PI;
+    const deg = Math.round(degRaw);
+    const aim = deg === 0 ? 'straight at pin' : `${Math.abs(deg)}\u00b0 ${deg > 0 ? 'right' : 'left'} of pin`;
+    const b = document.createElement('button');
+    b.className = 'opt' + (i === S.pick ? ' on' : '');
+    const parts = Object.entries(o.lies).sort((x, y) => y[1] - x[1]);
+    const bars = parts.map(([k, v]) =>
+      `<i style="flex:${v};background:${css(FILL[k] || '--c-ob')}"></i>`).join('');
+    const leg = parts.filter(([, v]) => v / o.n >= .03).map(([k, v]) =>
+      `<span><i style="background:${css(FILL[k] || '--c-ob')}"></i>${LIE_LABEL[k] || k} ${Math.round(v / o.n * 100)}%</span>`).join('');
+    const head = chasing ? (o.pTarget * 100).toFixed(1) + '%' : o.expected.toFixed(2);
+    const sub = chasing
+      ? 'avg ' + o.expected.toFixed(2)
+      : (i === 0 ? 'best' : '+' + (o.expected - best).toFixed(2));
+    b.innerHTML =
+      `<div class="top"><div><div class="club">${esc(o.clubName)}</div>
+        <div class="aim">${aim}</div></div>
+       <div style="text-align:right"><div class="es">${head}</div>
+        <div class="delta">${sub}</div></div></div>
+       <div class="bars">${bars}</div><div class="legend">${leg}</div>`;
+    b.onclick = () => { S.pick = i; renderOptions(); drawPlot(); };
+    box.append(b);
+  });
+  const o = S.result.options[0];
+  const spread = chasing
+    ? Math.abs(S.result.options[Math.min(1, S.result.options.length - 1)].pTarget - o.pTarget)
+    : 0;
+  $('#planMsg').className = 'msg';
+  $('#planMsg').textContent =
+    `From ${LIE_LABEL[S.result.originLie] || S.result.originLie}. `
+    + (chasing
+        ? `Chance of getting in on the strokes left. ${spread < 0.015
+            ? 'The top options are within noise of each other, so take the one you trust.'
+            : 'A clear gap between the top two.'}`
+        : `Expected strokes to hole out, \u00b1${(o.se * 2).toFixed(2)} at 95%.`)
+    + (S.deep ? ' Looking two shots ahead.' : '');
+}
+
+/* ══════════════════════════════════════════════════════════════
+   7. BAG UI
+   ══════════════════════════════════════════════════════════════ */
+const COLS = [['name','text'],['carry','number'],['carrySd','number'],['lateralSd','number'],['roll','number']];
+function renderBag() {
+  const tb = $('#bagTable tbody'); tb.innerHTML = '';
+  bag.forEach((c, i) => {
+    const tr = document.createElement('tr');
+    for (const [k, type] of COLS) {
+      const td = document.createElement('td');
+      if (k === 'name') td.className = 'name';
+      const inp = document.createElement('input');
+      inp.type = type; inp.value = c[k];
+      if (type === 'number') { inp.inputMode = 'decimal'; inp.step = '1'; }
+      inp.oninput = () => {
+        bag[i][k] = type === 'number' ? (parseFloat(inp.value) || 0) : inp.value;
+        if (k === 'carrySd') bag[i].rollSd = Math.max(1, Math.round(bag[i].carrySd * .5));
+        j.set('bag', bag);
+      };
+      td.append(inp); tr.append(td);
+    }
+    const td = document.createElement('td'); td.className = 'del';
+    const del = document.createElement('button'); del.textContent = '\u00d7'; del.setAttribute('aria-label', 'Remove ' + c.name);
+    del.onclick = () => { bag.splice(i, 1); j.set('bag', bag); renderBag(); };
+    td.append(del); tr.append(td); tb.append(tr);
+  });
+}
+$('#addClub').onclick = () => {
+  bag.push({ name:'New shot', carry:100, carrySd:6, lateralSd:8, roll:4, rollSd:2 });
+  j.set('bag', bag); renderBag();
+};
+$('#exportBag').onclick = () => {
+  const blob = new Blob([JSON.stringify({ handicap:hcp, bag }, null, 2)], { type:'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = 'caddie-bag.json'; a.click();
+};
+$('#importBag').onclick = () => {
+  const f = document.createElement('input'); f.type = 'file'; f.accept = '.json,application/json';
+  f.onchange = () => {
+    const r = new FileReader();
+    r.onload = () => { try {
+      const d = JSON.parse(r.result);
+      if (Array.isArray(d.bag)) { bag = d.bag; j.set('bag', bag); }
+      if (d.handicap != null) { hcp = +d.handicap; store.set('hcp', hcp); /* ---------- putting ---------- */
+const PUTT_D = [3, 6, 10, 20, 30, 40];
+let puttVals = j.get('putt', null);
+function applyPutt() {
+  const note = $('#puttNote');
+  if (!puttVals) {
+    PUTT_CURVE = PUTT_ANCHORS; PUTT_OFFSET = 0; PUTT_CUSTOM = false;
+  } else {
+    const pts = [[1, 1.0], [2, 1.01]];
+    PUTT_D.forEach((d, i) => pts.push([d, Math.max(1, puttVals[i] || 1)]));
+    pts.push([60, (puttVals[5] || 2.1) + 0.10], [90, (puttVals[5] || 2.1) + 0.26]);
+    pts.sort((a, b) => a[0] - b[0]);
+    for (let i = 1; i < pts.length; i++) if (pts[i][1] < pts[i - 1][1]) pts[i][1] = pts[i - 1][1];
+    PUTT_CURVE = pts; PUTT_CUSTOM = true;
+    PUTT_OFFSET = interp(pts, 20) - interp(PUTT_ANCHORS, 20);
+  }
+  // what proximity is worth to you: the gap between a tap-in range putt and a lag
+  const slope = interp(PUTT_CURVE, 25) - interp(PUTT_CURVE, 6);
+  const baseSlope = interp(PUTT_ANCHORS, 25) - interp(PUTT_ANCHORS, 6);
+  note.textContent = 'Getting 19 ft closer is worth ' + slope.toFixed(2) + ' strokes to you, against '
+    + baseSlope.toFixed(2) + ' on the baseline. '
+    + (slope > baseSlope + 0.04
+        ? 'Proximity is worth more to you than average, so the planner will chase pins a little harder.'
+        : slope < baseSlope - 0.04
+        ? 'Proximity is worth less to you than average, so the planner will take the safe side more often.'
+        : 'Close to average, so this barely moves shot choice.')
+    + ' Putting better across the board lowers every option equally and changes no decisions \u2014 only the slope does.';
+}
+function renderPutt() {
+  const tr = $('#puttTable tbody tr');
+  while (tr.children.length > 1) tr.removeChild(tr.lastChild);
+  PUTT_D.forEach((d, i) => {
+    const td = document.createElement('td');
+    const inp = document.createElement('input');
+    inp.type = 'number'; inp.step = '0.01'; inp.inputMode = 'decimal';
+    inp.value = (puttVals ? puttVals[i] : interp(PUTT_ANCHORS, d)).toFixed(2);
+    inp.setAttribute('aria-label', 'Average putts from ' + d + ' feet');
+    inp.oninput = () => {
+      if (!puttVals) puttVals = PUTT_D.map(x => +interp(PUTT_ANCHORS, x).toFixed(2));
+      puttVals[i] = parseFloat(inp.value) || 1;
+      j.set('putt', puttVals); applyPutt();
+    };
+    td.append(inp); tr.append(td);
+  });
+}
+$('#puttReset').onclick = () => { puttVals = null; store.del('putt'); renderPutt(); applyPutt(); };
+
+$('#hcp').value = hcp; }
+      renderBag();
+    } catch (e) { alert('That file is not a bag export.'); } };
+    r.readAsText(f.files[0]);
+  };
+  f.click();
+};
+$('#hcp').value = hcp;
+$('#hcp').oninput = e => { hcp = parseFloat(e.target.value) || 0; store.set('hcp', hcp); };
+$('#units').value = units;
+$('#units').onchange = e => { units = e.target.value; store.set('units', units); updateDistances(); drawPlot(); };
+
+/* ══════════════════════════════════════════════════════════════
+   8. BOOT
+   ══════════════════════════════════════════════════════════════ */
+renderBag(); renderPutt(); applyPutt(); renderCached();
+S.deep = !!store.get('deep'); $('#deep').classList.toggle('on', S.deep);
+const last = store.get('last');
+if (last && store.get(last)) loadCourse(last);
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>
