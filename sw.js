@@ -1,5 +1,5 @@
 /* Caddie service worker — app shell cached, course data goes to network. */
-const CACHE = 'caddie-v2';
+const CACHE = 'caddie-v3';
 const ASSETS = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {

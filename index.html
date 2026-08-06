@@ -165,6 +165,7 @@ td.del button{background:none;border:0;color:var(--ink3);font-size:16px;cursor:p
 .crs{display:flex;justify-content:space-between;align-items:center;gap:10px;
   padding:11px 0;border-top:1px solid var(--line)}
 .crs:first-of-type{border-top:0}
+.load-more{width:100%;margin-top:8px}
 .obbar{display:none;flex-wrap:wrap;gap:6px;margin:8px 0 4px}
 .obbar.on{display:flex}
 #obMsg:empty{display:none}
@@ -874,25 +875,44 @@ async function getPos(soft) {
 }
 
 /* Render a result list. `list` holds Overpass elements with tags.name. */
-function showResults(list, pos) {
+function showResults(list, pos, opt) {
+  const o = Object.assign({ loadMore:false, pageSize:15 }, opt);
   const box = $('#found'); box.innerHTML = '';
   const seen = new Set();
-  let n = 0;
+  const items = [];
   for (const e of list) {
     const key = e.type + e.id;
     if (seen.has(key) || !e.tags || !e.tags.name) continue;
     seen.add(key);
-    const c = e.center || (e.lat != null ? { lat:e.lat, lon:e.lon } : null);
-    const where = pos && c ? (haversine(pos.lat, pos.lng, c.lat, c.lon) / 1000).toFixed(1) + ' km'
-                           : (e.tags['addr:city'] || e.tags['addr:county'] || '');
-    const d = document.createElement('div'); d.className = 'crs';
-    d.innerHTML = `<div><div class="t">${esc(e.tags.name)}</div><div class="s">${esc(where)}</div></div>`;
-    const b = document.createElement('button'); b.className = 'ghost'; b.textContent = 'Download';
-    b.onclick = () => download(e, b, $('#findMsg'));
-    d.append(b); box.append(d);
-    if (++n >= 15) break;
+    items.push(e);
   }
-  return n;
+
+  let shown = 0;
+  const more = document.createElement('button');
+  more.className = 'ghost load-more';
+  const renderNext = () => {
+    const end = Math.min(shown + o.pageSize, items.length);
+    for (; shown < end; shown++) {
+      const e = items[shown];
+      const c = e.center || (e.lat != null ? { lat:e.lat, lon:e.lon } : null);
+      const where = pos && c ? (haversine(pos.lat, pos.lng, c.lat, c.lon) / 1000).toFixed(1) + ' km'
+                             : (e.tags['addr:city'] || e.tags['addr:county'] || '');
+      const d = document.createElement('div'); d.className = 'crs';
+      d.innerHTML = `<div><div class="t">${esc(e.tags.name)}</div><div class="s">${esc(where)}</div></div>`;
+      const b = document.createElement('button'); b.className = 'ghost'; b.textContent = 'Download';
+      b.onclick = () => download(e, b, $('#findMsg'));
+      d.append(b); box.append(d);
+    }
+    if (o.loadMore && shown < items.length) {
+      more.textContent = `Load more (${items.length - shown} remaining)`;
+      box.append(more);
+    } else {
+      more.remove();
+    }
+  };
+  more.onclick = renderNext;
+  renderNext();
+  return { shown, total:items.length };
 }
 
 /* ---- search near me ---- */
@@ -905,8 +925,10 @@ $('#findNear').onclick = async () => {
   try {
     const r = await overpass(qNear(pos.lat, pos.lng, 12000),
       { onTry: (nm, i, t) => fmsg(`Searching OpenStreetMap via ${nm} (${i} of ${t})\u2026`) });
-    const found = showResults(r.elements, pos);
-    fmsg(found ? found + ' nearby. Downloading takes a few seconds each.'
+    const result = showResults(r.elements, pos, { loadMore:true });
+    fmsg(result.total ? (result.total > result.shown
+      ? `${result.total} nearby. Load more below to see all.`
+      : result.total + ' nearby. Downloading takes a few seconds each.')
                : 'No courses mapped within 12 km. Try searching by name.');
   } catch (e) { fmsg(e.message + '. Tap again to retry, or search by name.', true); }
   busy(btn, false, 'Search near me');
@@ -923,8 +945,8 @@ $('#findName').onclick = async () => {
   try {
     const r = await overpass(qName(q, pos.lat, pos.lng, 100000),
       { onTry: (nm, i, t) => fmsg(`Looking for "${q}" within 100 km via ${nm} (${i} of ${t})\u2026`) });
-    const found = showResults(r.elements, pos);
-    fmsg(found ? found + ' matched within 100 km.'
+    const result = showResults(r.elements, pos);
+    fmsg(result.shown ? result.shown + ' matched within 100 km.'
                : `Nothing matching "${q}" within 100 km. Try Search courses, or fewer words.`);
   } catch (e) { fmsg(e.message + '. Tap again to retry.', true); }
   busy(btn, false, 'Search nearby');
@@ -954,16 +976,16 @@ $('#findWorld').onclick = async () => {
                            'addr:city': x.display_name.split(',').slice(1, 3).join(',').trim() },
                    lat: +x.lat, lon: +x.lon }));
     if (direct.length) {
-      showResults(direct, null);
-      fmsg(direct.length + ' found. Downloading takes a few seconds each.');
+      const result = showResults(direct, null);
+      fmsg(result.shown + ' found. Downloading takes a few seconds each.');
     } else if (hits.length) {
       // otherwise take the best guess at a location and sweep around it
       const h = hits[0];
       fmsg(`Nothing exact. Looking around ${h.display_name.split(',')[0]}\u2026`);
       const r2 = await overpass(qNear(+h.lat, +h.lon, 15000),
         { onTry: (nm, i, t) => fmsg(`Searching near ${h.display_name.split(',')[0]} via ${nm} (${i} of ${t})\u2026`) });
-      const found = showResults(r2.elements, { lat:+h.lat, lng:+h.lon });
-      fmsg(found ? found + ' near there. Pick the right one.'
+      const result = showResults(r2.elements, { lat:+h.lat, lng:+h.lon });
+      fmsg(result.shown ? result.shown + ' near there. Pick the right one.'
                  : `Nothing mapped near "${q}". The course may not be in OpenStreetMap yet.`);
     } else {
       fmsg(`No place called "${q}" found. Try adding the town.`);

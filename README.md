@@ -34,7 +34,7 @@ Allow location access when asked, and set it to *While Using the App*.
 ## First run
 
 1. **Course** → find your course. Three ways:
-   - *Search near me* — everything mapped within 12 km.
+   - *Search near me* — everything mapped within 12 km, with a load-more button for longer lists.
    - Type a name → *Search nearby* — matches within 100 km of your last position.
    - Type a name → *Search courses* — looks the place up globally, useful for a course
      you're travelling to.
